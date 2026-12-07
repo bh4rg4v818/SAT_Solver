@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simplex in DPLL(T) — Step-by-Step Animation</title>
+<style>
+  :root{
+    --bg:#f8fafc; --panel:#ffffff; --border:#e2e8f0; --ink:#0f172a; --muted:#64748b;
+    --blue:#2563eb; --bluebg:#dbeafe; --purple:#7c3aed; --purplebg:#ede9fe;
+    --red:#dc2626; --redbg:#fee2e2; --green:#16a34a; --greenbg:#dcfce7;
+    --amber:#d97706; --amberbg:#fef3c7; --code:#0f172a;
+  }
+  *{box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       background:var(--bg);color:var(--ink);margin:0;padding:1.25rem;line-height:1.55;}
+  .wrap{max-width:1150px;margin:0 auto;}
+  h1{font-size:1.4rem;margin:0 0 .2rem;color:var(--blue);}
+  p.sub{color:var(--muted);margin:0 0 1.25rem;font-size:.95rem;}
+
+  /* ---------- header cards ---------- */
+  .arch{display:flex;gap:.75rem;flex-wrap:wrap;margin-bottom:1.25rem;}
+  .arch .box{flex:1;min-width:230px;background:var(--panel);border:1px solid var(--border);
+             border-radius:10px;padding:.75rem .9rem;font-size:.85rem;}
+  .arch .box h4{margin:0 0 .35rem;font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);}
+  .arch .sat{border-top:3px solid var(--blue);}
+  .arch .iface{border-top:3px solid var(--amber);}
+  .arch .th{border-top:3px solid var(--purple);}
+  .arch code{background:#f1f5f9;padding:0 .25rem;border-radius:3px;font-size:.78rem;}
+
+  /* ---------- controls ---------- */
+  .controls{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:1rem;
+            background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:.7rem .9rem;}
+  button{background:var(--blue);color:#fff;border:none;padding:.45rem .95rem;border-radius:7px;
+         font-size:.9rem;font-weight:600;cursor:pointer;}
+  button:hover{background:#1d4ed8;}
+  button:disabled{opacity:.4;cursor:not-allowed;background:var(--blue);}
+  button.play{background:var(--green);} button.play:hover{background:#15803d;}
+  button.reset{background:#f1f5f9;color:var(--ink);border:1px solid var(--border);}
+  button.reset:hover{background:#e2e8f0;}
+  .dots{display:flex;gap:.35rem;flex-wrap:wrap;margin-left:auto;}
+  .dot{width:11px;height:11px;border-radius:50%;background:#cbd5e1;cursor:pointer;border:none;padding:0;}
+  .dot.on{background:var(--blue);transform:scale(1.25);}
+  .dot.done{background:#93c5fd;}
+  .stepcount{font-size:.85rem;color:var(--muted);font-weight:600;min-width:90px;}
+
+  /* ---------- stage ---------- */
+  .stage{display:grid;grid-template-columns:1.15fr .85fr;gap:1rem;}
+  @media (max-width:900px){.stage{grid-template-columns:1fr;}}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:.9rem 1rem;}
+  .panel h3{margin:0 0 .6rem;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);}
+
+  .assertbar{display:flex;align-items:center;gap:.5rem;margin-bottom:.7rem;min-height:34px;}
+  .assertbar .lit{background:var(--purplebg);color:var(--purple);border:1px solid #ddd6fe;
+                  font-weight:700;padding:.3rem .7rem;border-radius:7px;font-size:.92rem;animation:pop .4s ease;}
+  .assertbar .none{color:#cbd5e1;font-size:.85rem;font-style:italic;}
+  @keyframes pop{0%{transform:scale(.7);opacity:0}70%{transform:scale(1.06)}100%{transform:scale(1);opacity:1}}
+
+  /* tableau */
+  .trow{display:flex;align-items:center;gap:.4rem;padding:.42rem .5rem;border-radius:8px;margin-bottom:.35rem;
+        font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.95rem;
+        border:1px solid transparent;transition:background .3s;}
+  .trow.newrow{background:var(--amberbg);border-color:#fde68a;animation:flash 1.1s ease;}
+  .trow .lhs{display:inline-flex;align-items:center;gap:.35rem;min-width:74px;font-weight:700;}
+  .chip{display:inline-block;padding:.05rem .5rem;border-radius:6px;font-size:.8rem;font-weight:700;}
+  .chip.B{background:var(--bluebg);color:var(--blue);}
+  .chip.N{background:#f1f5f9;color:var(--muted);}
+  .term{display:inline-flex;align-items:center;gap:.25rem;background:#f8fafc;border:1px solid var(--border);
+        padding:.12rem .45rem;border-radius:6px;}
+  .term.dim{opacity:.45;}
+  .term.hot{background:var(--amberbg);border-color:#fcd34d;animation:flash 1.1s ease;}
+  .term.stuck{background:var(--redbg);border-color:#fecaca;}
+  .term.ok{background:var(--greenbg);border-color:#bbf7d0;}
+  .coef{font-weight:700;color:var(--muted);font-size:.8rem;}
+  .rhs{margin-left:auto;font-weight:700;color:var(--muted);font-size:.8rem;}
+  @keyframes flash{0%{background:#fde68a;}100%{}}
+
+  /* bounds / beta table */
+  table.bt{width:100%;border-collapse:collapse;font-size:.88rem;}
+  table.bt th{font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);
+              text-align:left;padding:.3rem .4rem;border-bottom:2px solid var(--border);}
+  table.bt td{padding:.42rem .4rem;border-bottom:1px solid var(--border);font-family:ui-monospace,monospace;}
+  td.chg{background:var(--amberbg);animation:flash 1.1s ease;border-radius:5px;}
+  td.viol{background:var(--redbg);color:var(--red);font-weight:800;border-radius:5px;animation:flash 1.1s ease;}
+  td.okv{background:var(--greenbg);border-radius:5px;}
+  .rolechip{font-size:.68rem;font-weight:800;padding:.1rem .45rem;border-radius:5px;letter-spacing:.04em;}
+  .rolechip.B{background:var(--bluebg);color:var(--blue);}
+  .rolechip.N{background:#f1f5f9;color:var(--muted);}
+
+  /* pseudocode */
+  .codebox{background:var(--code);color:#e2e8f0;border-radius:10px;padding:.8rem .9rem;
+           font-family:ui-monospace,monospace;font-size:.8rem;line-height:1.7;overflow-x:auto;}
+  .codebox .ln{display:block;padding:0 .4rem;border-radius:4px;white-space:pre;}
+  .codebox .ln.active{background:var(--amber);color:#111;font-weight:700;}
+  .codebox .ln.active2{background:#92400e;color:#fff;}
+  .procname{color:#93c5fd;font-weight:700;}
+  .procbox{margin-bottom:.8rem;}
+  .procbox.idle{opacity:.35;}
+
+  /* narration */
+  .narr{background:var(--panel);border:1px solid var(--border);border-left:5px solid var(--blue);
+        border-radius:10px;padding:.85rem 1rem;margin-top:1rem;font-size:.93rem;}
+  .narr b{color:var(--blue);}
+  .narr .viol-t{color:var(--red);font-weight:800;}
+  .narr .ok-t{color:var(--green);font-weight:800;}
+
+  .verdict{display:inline-block;padding:.25rem .8rem;border-radius:7px;font-weight:800;font-size:.85rem;margin-left:.5rem;}
+  .verdict.sat{background:var(--greenbg);color:var(--green);}
+  .verdict.unsat{background:var(--redbg);color:var(--red);}
+  .verdict.pivot{background:var(--amberbg);color:var(--amber);}
+
+  /* explanation panel */
+  .expl{margin-top:.8rem;background:var(--redbg);border:1px solid #fecaca;border-radius:10px;padding:.8rem 1rem;font-size:.9rem;}
+  .expl h4{margin:0 0 .4rem;color:var(--red);font-size:.85rem;text-transform:uppercase;letter-spacing:.05em;}
+  .expl .Gamma{font-family:ui-monospace,monospace;background:#fff;border:1px solid #fecaca;
+               border-radius:7px;padding:.5rem .7rem;margin:.4rem 0;}
+  .expl .proof{font-family:ui-monospace,monospace;color:var(--red);font-weight:700;}
+
+  .legend{display:flex;gap:1rem;flex-wrap:wrap;font-size:.78rem;color:var(--muted);margin:.4rem 0 0;}
+  .legend span{display:inline-flex;align-items:center;gap:.3rem;}
+  .sw{width:12px;height:12px;border-radius:3px;display:inline-block;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Simplex inside DPLL(T) — step-by-step animation</h1>
+  <p class="sub">The paper's Figure 5 example, traced one micro-step at a time: every <b>update</b>, every <b>pivot</b>,
+     every line of <b>Check()</b> — ending in the conflict and its explanation.</p>
+
+  <div class="arch">
+    <div class="box sat"><h4>SAT core (your basic_solver.py)</h4>
+      CDCL loop: decisions, unit propagation, 1-UIP learning (<code>propagate()</code>, <code>analyze()</code>, <code>backtrack()</code>).
+      Its "variables" are now <b>theory atoms</b> like <code>x ≤ −4</code>.</div>
+    <div class="box iface"><h4>Theory interface</h4>
+      <code>assertLit(a)</code> on each assignment · <code>check()</code> at fixpoint ·
+      <code>explain()</code> → clause · <code>backtrack(lvl)</code> pops a bounds stack.</div>
+    <div class="box th"><h4>Simplex theory solver</h4>
+      Tableau of equalities (<b>B</b> basics / <b>N</b> nonbasics) + bounds lᵢ, uᵢ + assignment β.
+      Dual simplex with Bland's rule.</div>
+  </div>
+
+  <div class="controls">
+    <button id="prevBtn" onclick="nav(-1)">← Prev</button>
+    <button id="playBtn" class="play" onclick="togglePlay()">▶ Play</button>
+    <button id="nextBtn" onclick="nav(1)">Next →</button>
+    <button class="reset" onclick="goTo(0)">⟲ Reset</button>
+    <span class="stepcount" id="stepCount"></span>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="stage">
+    <div>
+      <div class="panel">
+        <h3>Asserted literal</h3>
+        <div class="assertbar" id="assertBar"></div>
+        <h3 style="margin-top:.8rem">Tableau</h3>
+        <div id="tableau"></div>
+        <div class="legend">
+          <span><span class="sw" style="background:var(--bluebg)"></span> basic (B)</span>
+          <span><span class="sw" style="background:#f1f5f9"></span> nonbasic (N)</span>
+          <span><span class="sw" style="background:var(--amberbg)"></span> changed this step</span>
+          <span><span class="sw" style="background:var(--redbg)"></span> stuck / violation</span>
+        </div>
+      </div>
+      <div class="panel" style="margin-top:1rem">
+        <h3>Bounds &amp; assignment β</h3>
+        <table class="bt" id="btab"></table>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel">
+        <h3>Executing procedure</h3>
+        <div id="procs"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="narr" id="narr"></div>
+  <div id="explHost"></div>
+
+  <div class="narr" style="border-left-color:var(--purple)">
+    <b>Connect back to basic_solver.py:</b> map each arithmetic atom to a boolean <code>Variable</code>.
+    When <code>propagate()</code> assigns one, call <code>theory.assertLit(...)</code>.
+    When propagation reaches a fixpoint, call <code>theory.check()</code> — the animation above <i>is</i> that call.
+    On <span class="viol-t">UNSAT</span>, the explanation Γ becomes a learned clause and <code>analyze()</code> treats it
+    exactly like a propagation conflict. On <code>backtrack(lvl)</code>, the theory solver pops its bounds stack —
+    rows are never rebuilt.
+  </div>
+</div>
+
+<script>
+"use strict";
+const VARS = ["x","y","s1","s2"];
+const INF = null;
+
+// pseudocode blocks: array of [id, html] lines
+const PROCS = {
+  AssertUpper: [
+    "procedure AssertUpper(xᵢ ≤ cᵢ)",
+    "  if cᵢ ≥ uᵢ then return SAT      // already implied",
+    "  if cᵢ < lᵢ then return UNSAT    // immediate conflict",
+    "  uᵢ := cᵢ",
+    "  if xᵢ nonbasic ∧ β(xᵢ) > cᵢ then",
+    "    update(xᵢ, cᵢ)",
+    "  return OK"
+  ],
+  AssertLower: [
+    "procedure AssertLower(xᵢ ≥ cᵢ)",
+    "  if cᵢ ≤ lᵢ then return SAT",
+    "  if cᵢ > uᵢ then return UNSAT",
+    "  lᵢ := cᵢ",
+    "  if xᵢ nonbasic ∧ β(xᵢ) < cᵢ then",
+    "    update(xᵢ, cᵢ)",
+    "  return OK"
+  ],
+  update: [
+    "procedure update(xᵢ, v)        // xᵢ nonbasic",
+    "  Δ := v − β(xᵢ)",
+    "  for each xⱼ ∈ B:",
+    "    β(xⱼ) := β(xⱼ) + aⱼᵢ·Δ",
+    "  β(xᵢ) := v"
+  ],
+  Check: [
+    "procedure Check()",
+    "  loop",
+    "    pick basic xᵢ with β(xᵢ) < lᵢ ∨ β(xᵢ) > uᵢ",
+    "    if none: return SAT",
+    "    if β(xᵢ) < lᵢ then",
+    "      pick nonbasic xⱼ: (aᵢⱼ>0 ∧ β(xⱼ)<uⱼ) ∨ (aᵢⱼ<0 ∧ β(xⱼ)>lⱼ)",
+    "      if none: return UNSAT  ◀ CONFLICT",
+    "      pivotAndUpdate(xᵢ, xⱼ, lᵢ)",
+    "    if β(xᵢ) > uᵢ then",
+    "      pick nonbasic xⱼ: (aᵢⱼ<0 ∧ β(xⱼ)<uⱼ) ∨ (aᵢⱼ>0 ∧ β(xⱼ)>lⱼ)",
+    "      if none: return UNSAT  ◀ CONFLICT",
+    "      pivotAndUpdate(xᵢ, xⱼ, uᵢ)"
+  ],
+  pivotAndUpdate: [
+    "procedure pivotAndUpdate(xᵢ, xⱼ, v) // xᵢ∈B, xⱼ∈N",
+    "  θ := (v − β(xᵢ)) / aᵢⱼ",
+    "  β(xᵢ) := v",
+    "  β(xⱼ) := β(xⱼ) + θ",
+    "  for each xₖ ∈ B∖{xᵢ}:",
+    "    β(xₖ) := β(xₖ) + aₖⱼ·θ",
+    "  pivot(xᵢ, xⱼ)"
+  ],
+  pivot: [
+    "procedure pivot(xᵣ, xₛ)   // swap xᵣ↔xₛ",
+    "  solve row r for xₛ:",
+    "    xₛ = (xᵣ − bᵣ − Σ_{j≠s} aᵣⱼxⱼ) / aᵣₛ",
+    "  substitute xₛ into every other row"
+  ]
+};
+
+// ---- the trace (paper Fig. 5) ----
+// rows: {basic, terms:[[var,coef],...]}; bounds: var -> [l,u] (null = ±∞)
+const STEPS = [
+{ title:"S0 · Initial state", tag:"INIT", tagCls:"verdict pivot", lit:null,
+  proc:null, line:null,
+  rows:[{basic:"s1",terms:[["x",-1],["y",1]]},{basic:"s2",terms:[["x",1],["y",1]]}],
+  basics:["s1","s2"],
+  bounds:{x:[INF,INF],y:[INF,INF],s1:[INF,INF],s2:[INF,INF]},
+  beta:{x:0,y:0,s1:0,s2:0}, changed:{}, viol:[],
+  note:`<b>Start.</b> Every variable sits at 0 with infinite bounds. Slacks <b>s₁, s₂</b> are basic;
+        problem variables <b>x, y</b> are nonbasic. Two invariants hold from now on:<br>
+        (1) every row equality is satisfied by β &nbsp; (2) every <i>nonbasic</i> lies inside its bounds.
+        Basics may leave their bounds temporarily — <b>Check()</b> exists to repair exactly that.` },
+
+{ title:"Assert x ≤ −4", tag:"ASSERT", tagCls:"verdict pivot", lit:"x ≤ −4",
+  proc:"AssertUpper", line:4,
+  rows:[{basic:"s1",terms:[["x",-1],["y",1]]},{basic:"s2",terms:[["x",1],["y",1]]}],
+  basics:["s1","s2"],
+  bounds:{x:[INF,-4],y:[INF,INF],s1:[INF,INF],s2:[INF,INF]},
+  beta:{x:0,y:0,s1:0,s2:0}, changed:{"bnd.x.u":1}, viol:[],
+  note:`<b>AssertUpper(x ≤ −4).</b> Line 2: −4 ≥ u_x = +∞? No, bound is tighter. Line 3: −4 < l_x = −∞? No.
+        Line 4: <b>u_x := −4</b>. Line 5: x is <i>nonbasic</i> and β(x) = 0 > −4 → the assignment must move,
+        so <b>update(x, −4)</b> fires next.` },
+
+{ title:"update(x, −4)", tag:"UPDATE", tagCls:"verdict pivot", lit:null,
+  proc:"update", line:3,
+  rows:[{basic:"s1",terms:[["x",-1],["y",1]]},{basic:"s2",terms:[["x",1],["y",1]]}],
+  basics:["s1","s2"],
+  bounds:{x:[INF,-4],y:[INF,INF],s1:[INF,INF],s2:[INF,INF]},
+  beta:{x:-4,y:0,s1:4,s2:-4}, changed:{"beta.x":1,"beta.s1":1,"beta.s2":1}, viol:[],
+  note:`<b>update(x, −4).</b> x slides from 0 to −4 (Δ = −4). Every basic containing x shifts by aⱼₓ·Δ:
+        s₁ = −x + y → 0 + (−1)(−4) = <b>4</b>; s₂ = x + y → 0 + (1)(−4) = <b>−4</b>.
+        All row equalities still hold — that is the whole point of update: move a nonbasic, let the basics follow.` },
+
+{ title:"S1 complete", tag:"SAT CHECK", tagCls:"verdict sat", lit:null,
+  proc:null, line:null,
+  rows:[{basic:"s1",terms:[["x",-1],["y",1]]},{basic:"s2",terms:[["x",1],["y",1]]}],
+  basics:["s1","s2"],
+  bounds:{x:[INF,-4],y:[INF,INF],s1:[INF,INF],s2:[INF,INF]},
+  beta:{x:-4,y:0,s1:4,s2:-4}, changed:{}, viol:[],
+  note:`<b>State S1</b> — the paper's β₁ = (x→−4, y→0, s₁→4, s₂→−4). No pivoting was needed:
+        s₁ and s₂ have <i>no bounds yet</i>, so their new values violate nothing.
+        Both invariants hold → <span class="ok-t">satisfiable</span>.` },
+
+{ title:"Assert x ≥ −8", tag:"ASSERT", tagCls:"verdict pivot", lit:"x ≥ −8",
+  proc:"AssertLower", line:4,
+  rows:[{basic:"s1",terms:[["x",-1],["y",1]]},{basic:"s2",terms:[["x",1],["y",1]]}],
+  basics:["s1","s2"],
+  bounds:{x:[-8,-4],y:[INF,INF],s1:[INF,INF],s2:[INF,INF]},
+  beta:{x:-4,y:0,s1:4,s2:-4}, changed:{"bnd.x.l":1}, viol:[],
+  note:`<b>AssertLower(x ≥ −8).</b> Line 4: l_x := −8. Line 5: β(x) = −4 is already inside
+        [−8, −4] → no update, no Check. <b>Nothing else happens</b> — this cheap path is what most
+        assertions take. Paper: A₂ = A₁ and β₂ = β₁.` },
+
+{ title:"Assert s₁ ≤ 1 → violation!", tag:"ASSERT", tagCls:"verdict pivot", lit:"s₁ ≤ 1",
+  proc:"AssertUpper", line:5,
+  rows:[{basic:"s1",terms:[["x",-1],["y",1]]},{basic:"s2",terms:[["x",1],["y",1]]}],
+  basics:["s1","s2"],
+  bounds:{x:[-8,-4],y:[INF,INF],s1:[INF,1],s2:[INF,INF]},
+  beta:{x:-4,y:0,s1:4,s2:-4}, changed:{"bnd.s1.u":1}, viol:["beta.s1"],
+  note:`<b>AssertUpper(s₁ ≤ 1).</b> u_{s₁} := 1. But s₁ is <i>BASIC</i> with β(s₁) = 4.
+        <span class="viol-t">4 > 1 — out of bounds!</span> update() only moves nonbasics,
+        so the solver must repair the basic's value: <b>Check()</b> is invoked.` },
+
+{ title:"Check L3 · pick the offender", tag:"CHECK", tagCls:"verdict pivot", lit:null,
+  proc:"Check", line:3,
+  rows:[{basic:"s1",terms:[["x",-1],["y",1]]},{basic:"s2",terms:[["x",1],["y",1]]}],
+  basics:["s1","s2"],
+  bounds:{x:[-8,-4],y:[INF,INF],s1:[INF,1],s2:[INF,INF]},
+  beta:{x:-4,y:0,s1:4,s2:-4}, changed:{}, viol:["beta.s1"],
+  note:`<b>Check, line 3:</b> scan basics for one outside its bounds → only <b>s₁</b>
+        (β = 4 > u = 1). This is the β(xᵢ) > uᵢ case → lines 10–14. Goal: <i>decrease</i> s₁ down to
+        its upper bound 1.` },
+
+{ title:"Check L10 · who can absorb it?", tag:"CHECK", tagCls:"verdict pivot", lit:null,
+  proc:"Check", line:10,
+  rows:[{basic:"s1",terms:[["x",-1],["y",1]]},{basic:"s2",terms:[["x",1],["y",1]]}],
+  basics:["s1","s2"],
+  bounds:{x:[-8,-4],y:[INF,INF],s1:[INF,1],s2:[INF,INF]},
+  beta:{x:-4,y:0,s1:4,s2:-4}, changed:{}, viol:[],
+  note:`Scan row <b>s₁ = −x + y</b>. To decrease s₁: a variable with a > 0 must move <i>down</i>,
+        one with a < 0 must move <i>up</i>.<br>
+        • <b>x</b>: a = −1 < 0 → needs β(x) > l_x. True (−4 > −∞), but x must move <i>up</i> and β(x) = −4
+        is already <span class="viol-t">AT its upper bound</span> u_x = −4 → no room → ineligible.<br>
+        • <b>y</b>: a = +1 > 0 → needs β(y) > l_y = −∞. Yes, and y can move <i>down</i> freely →
+        <b>eligible</b>. Bland's rule picks it. (This is exactly why moving y down by 3 drops s₁ by 3.)` },
+
+{ title:"pivotAndUpdate(s₁, y, 1) · θ = −3", tag:"PIVOT+UPD", tagCls:"verdict pivot", lit:null,
+  proc:"pivotAndUpdate", line:2,
+  rows:[{basic:"s1",terms:[["x",-1],["y",1]]},{basic:"s2",terms:[["x",1],["y",1]]}],
+  basics:["s1","s2"],
+  bounds:{x:[-8,-4],y:[INF,INF],s1:[INF,1],s2:[INF,INF]},
+  beta:{x:-4,y:-3,s1:1,s2:-7}, changed:{"beta.s1":1,"beta.y":1,"beta.s2":1}, viol:[],
+  note:`<b>θ := (v − β(s₁)) / a_{s₁,y} = (1 − 4)/1 = −3.</b><br>
+        β(s₁) := 1 — s₁ lands exactly on its bound. β(y) := 0 + (−3) = <b>−3</b> (y pays for the move).
+        Other basics follow: β(s₂) := −4 + a_{s₂,y}·θ = −4 + (1)(−3) = <b>−7</b>.
+        Values are consistent; only the <i>roles</i> haven't swapped yet.` },
+
+{ title:"pivot(s₁, y) · roles swap", tag:"PIVOT", tagCls:"verdict pivot", lit:null,
+  proc:"pivot", line:2,
+  rows:[{basic:"y",terms:[["x",1],["s1",1]]},{basic:"s2",terms:[["x",2],["s1",1]]}],
+  basics:["y","s2"],
+  bounds:{x:[-8,-4],y:[INF,INF],s1:[INF,1],s2:[INF,INF]},
+  beta:{x:-4,y:-3,s1:1,s2:-7}, changed:{"row.0":1,"row.1":1}, viol:[],
+  note:`<b>pivot(s₁, y):</b> y becomes basic, s₁ becomes nonbasic. Solve old row 1 for y:
+        y = x + s₁. Substitute into row 2: s₂ = x + y = x + (x + s₁) = <b>2x + s₁</b>.
+        The equation set is unchanged — only its <i>form</i>. Basics are now {y, s₂}; nonbasics {x, s₁}.` },
+
+{ title:"S3 complete", tag:"SAT", tagCls:"verdict sat", lit:null,
+  proc:null, line:null,
+  rows:[{basic:"y",terms:[["x",1],["s1",1]]},{basic:"s2",terms:[["x",2],["s1",1]]}],
+  basics:["y","s2"],
+  bounds:{x:[-8,-4],y:[INF,INF],s1:[INF,1],s2:[INF,INF]},
+  beta:{x:-4,y:-3,s1:1,s2:-7}, changed:{}, viol:[],
+  note:`<b>State S3</b> — the paper's A₃, β₃. Every variable is inside its bounds:
+        x = −4 ∈ [−8, −4] ✓, s₁ = 1 ≤ 1 ✓, y and s₂ unbounded ✓.
+        <span class="ok-t">Check() returns SAT</span> and hands the model back to the SAT solver.` },
+
+{ title:"Assert s₂ ≥ −3 → violation!", tag:"ASSERT", tagCls:"verdict pivot", lit:"s₂ ≥ −3",
+  proc:"AssertLower", line:5,
+  rows:[{basic:"y",terms:[["x",1],["s1",1]]},{basic:"s2",terms:[["x",2],["s1",1]]}],
+  basics:["y","s2"],
+  bounds:{x:[-8,-4],y:[INF,INF],s1:[INF,1],s2:[-3,INF]},
+  beta:{x:-4,y:-3,s1:1,s2:-7}, changed:{"bnd.s2.l":1}, viol:["beta.s2"],
+  note:`<b>AssertLower(s₂ ≥ −3).</b> l_{s₂} := −3. s₂ is BASIC with β(s₂) = −7.
+        <span class="viol-t">−7 < −3 — out of bounds!</span> Check() runs again.` },
+
+{ title:"Check L6 · who can absorb it?", tag:"CHECK", tagCls:"verdict pivot", lit:null,
+  proc:"Check", line:6,
+  rows:[{basic:"y",terms:[["x",1],["s1",1]]},{basic:"s2",terms:[["x",2],["s1",1]]}],
+  basics:["y","s2"],
+  bounds:{x:[-8,-4],y:[INF,INF],s1:[INF,1],s2:[-3,INF]},
+  beta:{x:-4,y:-3,s1:1,s2:-7}, changed:{}, viol:[],
+  note:`s₂ must <i>increase</i>. Scan row <b>s₂ = 2x + s₁</b>: a variable with a > 0 must move <i>up</i>.<br>
+        • <b>x</b>: a = 2 > 0, needs β(x) < u_x, but β(x) = −4 = <span class="viol-t">u_x → stuck</span>.<br>
+        • <b>s₁</b>: a = 1 > 0, needs β(s₁) < u_{s₁}, but β(s₁) = 1 = <span class="viol-t">u_{s₁} → stuck</span>.<br>
+        No eligible nonbasic exists.` },
+
+{ title:"Line 8 · UNSAT + explanation", tag:"CONFLICT", tagCls:"verdict unsat", lit:null,
+  proc:"Check", line:7,
+  rows:[{basic:"y",terms:[["x",1],["s1",1]]},{basic:"s2",terms:[["x",2],["s1",1]]}],
+  basics:["y","s2"],
+  bounds:{x:[-8,-4],y:[INF,INF],s1:[INF,1],s2:[-3,INF]},
+  beta:{x:-4,y:-3,s1:1,s2:-7}, changed:{}, viol:[],
+  note:`<span class="viol-t">Line 8: return UNSAT.</span> Every coefficient in s₂'s row is positive,
+        so s₂ is <i>maximized</i> when each nonbasic sits at its upper bound — which is exactly where they are.
+        The explanation is that row plus those bounds.`,
+  expl:{ gamma:"Γ = { x ≤ −4 , s₁ ≤ 1 , s₂ ≥ −3 }",
+         proof:"s₂ = 2x + s₁ ≤ 2·(−4) + 1 = −7 < −3 ⟂" } },
+
+{ title:"Γ → learned clause → backtrack", tag:"LEARN", tagCls:"verdict sat", lit:null,
+  proc:null, line:null,
+  rows:[{basic:"y",terms:[["x",1],["s1",1]]},{basic:"s2",terms:[["x",2],["s1",1]]}],
+  basics:["y","s2"],
+  bounds:{x:[-8,-4],y:[INF,INF],s1:[INF,1],s2:[-3,INF]},
+  beta:{x:-4,y:-3,s1:1,s2:-7}, changed:{}, viol:[],
+  note:`Γ becomes the clause <b>(x > −4 ∨ s₁ > 1 ∨ s₂ < −3)</b> over the original atoms — the negation of the
+        asserted bounds. The SAT solver learns it (your <code>analyze()</code> path), backtracks, and the search
+        continues. On backtrack the theory solver pops its <b>bounds stack</b>: rows are never rebuilt,
+        which is why backtracking here is nearly free.` }
+];
+
+// ---------- rendering ----------
+let cur = 0, timer = null;
+
+function bStr(v, pos){ return v === INF ? (pos ? "+∞" : "−∞") : String(v); }
+function fmtCoef(c){ return (c < 0 ? "−" : "+") + Math.abs(c) + "·"; }
+
+function render(){
+  const s = STEPS[cur];
+
+  // controls
+  document.getElementById("stepCount").textContent = "Step " + (cur+1) + " / " + STEPS.length;
+  document.getElementById("prevBtn").disabled = cur === 0;
+  document.getElementById("nextBtn").disabled = cur === STEPS.length - 1;
+  const dots = document.getElementById("dots"); dots.innerHTML = "";
+  STEPS.forEach((st,i)=>{
+    const d = document.createElement("button");
+    d.className = "dot" + (i===cur?" on":(i<cur?" done":""));
+    d.title = st.title; d.onclick = ()=>goTo(i);
+    dots.appendChild(d);
+  });
+
+  // assert bar
+  const ab = document.getElementById("assertBar");
+  ab.innerHTML = s.lit
+    ? `<span class="lit">assert&nbsp; ${s.lit}</span><span class="verdict ${s.tagCls.split(" ")[1]}">${s.tag}</span>`
+    : `<span class="verdict ${s.tagCls.split(" ")[1]}">${s.tag}</span><span class="none">— no new literal, internal step —</span>`;
+
+  // tableau
+  const tb = document.getElementById("tableau"); tb.innerHTML = "";
+  s.rows.forEach((r, ri)=>{
+    const div = document.createElement("div");
+    div.className = "trow" + (s.changed["row."+ri] ? " newrow" : "");
+    let html = `<span class="lhs"><span class="chip B">${r.basic}</span> =</span>`;
+    r.terms.forEach(([v,c], ti)=>{
+      let cls = "term";
+      if (s.basics.includes(v)) cls += " dim";
+      if (s.changed["row."+ri]) cls += " hot";
+      if (cur === 7 && ri === 0) { // eligibility scan step
+        if (v === "x") cls += " stuck";
+        if (v === "y") cls += " ok";
+      }
+      if (cur === 12 && ri === 1) {
+        if (v === "x" || v === "s1") cls += " stuck";
+      }
+      html += `<span class="${cls}"><span class="coef">${c<0?"−":"+"}${Math.abs(c)}</span>${v}</span>`;
+    });
+    html += `<span class="rhs">(β(${r.basic}) = ${s.beta[r.basic]})</span>`;
+    div.innerHTML = html;
+    tb.appendChild(div);
+  });
+
+  // bounds table
+  const bt = document.getElementById("btab");
+  let h = `<tr><th>var</th><th>l</th><th>u</th><th>β</th><th>role</th><th>status</th></tr>`;
+  VARS.forEach(v=>{
+    const [l,u] = s.bounds[v];
+    const isB = s.basics.includes(v);
+    const out = isB && (s.beta[v] < l || s.beta[v] > u);
+    const cell = (key,val)=>{
+      const ch = s.changed[key] ? "chg" : "";
+      return `<td class="${ch}">${val}</td>`;
+    };
+    h += `<tr>
+      <td><b>${v}</b></td>
+      ${cell("bnd."+v+".l", bStr(l,false))}
+      ${cell("bnd."+v+".u", bStr(u,true))}
+      ${cell("beta."+v, s.beta[v])}
+      <td><span class="rolechip ${isB?"B":"N"}">${isB?"BASIC":"NONBASIC"}</span></td>
+      <td>${ out ? `<span style="color:var(--red);font-weight:800">OUT OF BOUNDS</span>`
+                 : (isB ? `<span style="color:var(--green);font-weight:700">ok</span>`
+                        : `<span style="color:var(--muted)">in range</span>`) }</td>
+    </tr>`;
+  });
+  bt.innerHTML = h;
+
+  // pseudocode panels
+  const ph = document.getElementById("procs"); ph.innerHTML = "";
+  Object.keys(PROCS).forEach(p=>{
+    const box = document.createElement("div");
+    const active = s.proc === p;
+    box.className = "procbox codebox" + (active ? "" : " idle");
+    let inner = `<span class="procname">▍ ${p}</span>\n`;
+    PROCS[p].forEach((ln, i)=>{
+      const lineNo = i + 1;
+      let cls = "ln";
+      if (active && s.line === lineNo) cls += " active";
+      inner += `<span class="${cls}">${ln}</span>`;
+    });
+    box.innerHTML = inner;
+    ph.appendChild(box);
+  });
+
+  // narration
+  document.getElementById("narr").innerHTML =
+    `<b>${s.title}</b><br>${s.note}`;
+
+  // explanation panel
+  const eh = document.getElementById("explHost");
+  eh.innerHTML = s.expl ? `
+    <div class="expl">
+      <h4>Conflict explanation returned to the SAT solver</h4>
+      <div class="Gamma">${s.expl.gamma}</div>
+      <div>Why these bounds? For j ∈ N⁺ (positive coefficients) the row's maximum is reached at each
+           nonbasic's <i>upper</i> bound — so those upper bounds are what cap s₂. Together with s₂ ≥ −3 they are contradictory:</div>
+      <div class="proof">${s.expl.proof}</div>
+    </div>` : "";
+}
+
+function goTo(i){
+  cur = Math.max(0, Math.min(STEPS.length-1, i));
+  render();
+}
+function nav(d){ stopPlay(); goTo(cur+d); }
+function togglePlay(){
+  if (timer) { stopPlay(); return; }
+  if (cur >= STEPS.length-1) goTo(0);
+  document.getElementById("playBtn").textContent = "⏸ Pause";
+  timer = setInterval(()=>{
+    if (cur >= STEPS.length-1) { stopPlay(); return; }
+    goTo(cur+1);
+  }, 2200);
+}
+function stopPlay(){
+  if (timer){ clearInterval(timer); timer = null; }
+  const b = document.getElementById("playBtn"); if (b) b.textContent = "▶ Play";
+}
+document.addEventListener("keydown", e=>{
+  if (e.key === "ArrowRight") nav(1);
+  if (e.key === "ArrowLeft") nav(-1);
+  if (e.key === " ") { e.preventDefault(); togglePlay(); }
+});
+
+render();
+</script>
+</body>
+</html>

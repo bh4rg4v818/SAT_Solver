@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inside the T-Solver — p ∧ q ∧ r, call by call</title>
+<style>
+  :root{
+    --bg:#f8fafc; --panel:#ffffff; --border:#e2e8f0; --ink:#0f172a; --muted:#64748b;
+    --blue:#2563eb; --bluebg:#dbeafe; --purple:#7c3aed; --purplebg:#ede9fe;
+    --red:#dc2626; --redbg:#fee2e2; --green:#16a34a; --greenbg:#dcfce7;
+    --amber:#d97706; --amberbg:#fef3c7;
+  }
+  *{box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       background:var(--bg);color:var(--ink);margin:0;padding:1.25rem;line-height:1.55;}
+  .wrap{max-width:1150px;margin:0 auto;}
+  h1{font-size:1.4rem;margin:0 0 .2rem;color:var(--blue);}
+  p.sub{color:var(--muted);margin:0 0 1rem;font-size:.95rem;}
+
+  .keycard{background:var(--panel);border:1px solid var(--border);border-left:5px solid var(--purple);
+           border-radius:10px;padding:.85rem 1rem;margin-bottom:1rem;font-size:.93rem;}
+  .keycard b{color:var(--purple);}
+
+  /* controls */
+  .controls{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:1rem;
+            background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:.7rem .9rem;}
+  button{background:var(--blue);color:#fff;border:none;padding:.45rem .95rem;border-radius:7px;
+         font-size:.9rem;font-weight:600;cursor:pointer;}
+  button:hover{background:#1d4ed8;}
+  button:disabled{opacity:.4;cursor:not-allowed;}
+  button.play{background:var(--green);} button.play:hover{background:#15803d;}
+  button.reset{background:#f1f5f9;color:var(--ink);border:1px solid var(--border);}
+  .dots{display:flex;gap:.35rem;flex-wrap:wrap;margin-left:auto;}
+  .dot{width:11px;height:11px;border-radius:50%;background:#cbd5e1;cursor:pointer;border:none;padding:0;}
+  .dot.on{background:var(--blue);transform:scale(1.25);}
+  .dot.done{background:#93c5fd;}
+  .stepcount{font-size:.85rem;color:var(--muted);font-weight:600;}
+
+  .stage{display:grid;grid-template-columns:1.05fr .95fr;gap:1rem;}
+  @media (max-width:900px){.stage{grid-template-columns:1fr;}}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:.9rem 1rem;}
+  .panel h3{margin:0 0 .55rem;font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);}
+
+  /* call queue */
+  .call{display:flex;align-items:center;gap:.5rem;padding:.42rem .6rem;border:1px solid var(--border);
+        border-radius:8px;margin-bottom:.4rem;font-family:ui-monospace,monospace;font-size:.88rem;color:var(--muted);}
+  .call .num{width:22px;height:22px;line-height:22px;text-align:center;border-radius:50%;
+             background:#f1f5f9;font-weight:800;font-size:.78rem;flex:none;}
+  .call.active{border-color:var(--blue);color:var(--ink);background:var(--bluebg);font-weight:700;}
+  .call.active .num{background:var(--blue);color:#fff;}
+  .call.done{color:var(--ink);}
+  .call.done .num{background:var(--greenbg);color:var(--green);}
+  .call .ret{margin-left:auto;font-size:.72rem;font-weight:800;}
+  .call .ret.ok{color:var(--green);} .call .ret.unsat{color:var(--red);}
+
+  /* theory state */
+  .trow{font-family:ui-monospace,monospace;font-size:.95rem;padding:.35rem .5rem;border-radius:8px;margin-bottom:.3rem;}
+  .term{display:inline-flex;gap:.2rem;background:#f8fafc;border:1px solid var(--border);
+        padding:.1rem .45rem;border-radius:6px;margin-right:.3rem;}
+  .term.stuck{background:var(--redbg);border-color:#fecaca;}
+  .term.hot{background:var(--amberbg);border-color:#fcd34d;}
+  .coef{font-weight:700;color:var(--muted);font-size:.8rem;}
+  .chip{display:inline-block;padding:.05rem .5rem;border-radius:6px;font-size:.8rem;font-weight:700;
+        background:var(--bluebg);color:var(--blue);}
+  table.bt{width:100%;border-collapse:collapse;font-size:.85rem;}
+  table.bt th{font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);
+              text-align:left;padding:.28rem .4rem;border-bottom:2px solid var(--border);}
+  table.bt td{padding:.4rem .4rem;border-bottom:1px solid var(--border);font-family:ui-monospace,monospace;}
+  td.chg{background:var(--amberbg);border-radius:5px;animation:flash 1.2s ease;}
+  td.viol{background:var(--redbg);color:var(--red);font-weight:800;border-radius:5px;animation:flash 1.2s ease;}
+  @keyframes flash{0%{background:#fde68a;}100%{}}
+  .rolechip{font-size:.66rem;font-weight:800;padding:.08rem .4rem;border-radius:5px;letter-spacing:.04em;}
+  .rolechip.B{background:var(--bluebg);color:var(--blue);}
+  .rolechip.N{background:#f1f5f9;color:var(--muted);}
+
+  /* pseudocode */
+  .codebox{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:.8rem .9rem;
+           font-family:ui-monospace,monospace;font-size:.8rem;line-height:1.7;overflow-x:auto;}
+  .codebox .ln{display:block;padding:0 .4rem;border-radius:4px;white-space:pre;}
+  .codebox .ln.active{background:var(--amber);color:#111;font-weight:700;}
+  .procname{color:#93c5fd;font-weight:700;}
+  .procbox{margin-bottom:.8rem;}
+  .procbox.idle{opacity:.3;}
+
+  /* narration */
+  .narr{background:var(--panel);border:1px solid var(--border);border-left:5px solid var(--blue);
+        border-radius:10px;padding:.85rem 1rem;margin-top:1rem;font-size:.93rem;}
+  .narr b{color:var(--blue);}
+  .verdict{display:inline-block;padding:.22rem .7rem;border-radius:7px;font-weight:800;font-size:.8rem;}
+  .verdict.sat{background:var(--greenbg);color:var(--green);}
+  .verdict.unsat{background:var(--redbg);color:var(--red);}
+  .verdict.info{background:var(--bluebg);color:var(--blue);}
+  .verdict.act{background:var(--purplebg);color:var(--purple);}
+
+  .expl{margin-top:.8rem;background:var(--redbg);border:1px solid #fecaca;border-radius:10px;padding:.8rem 1rem;font-size:.9rem;}
+  .expl h4{margin:0 0 .4rem;color:var(--red);font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;}
+  .expl .step{font-family:ui-monospace,monospace;background:#fff;border:1px solid #fecaca;
+              border-radius:7px;padding:.45rem .7rem;margin:.35rem 0;}
+  .expl .step.new{animation:pop .5s ease;border-color:var(--red);font-weight:700;}
+  .expl .proof{font-family:ui-monospace,monospace;color:var(--red);font-weight:700;}
+  @keyframes pop{0%{transform:scale(.9);opacity:0}70%{transform:scale(1.03)}100%{transform:scale(1);opacity:1}}
+
+  .cost{margin-top:1rem;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:.8rem 1rem;font-size:.88rem;}
+  .cost table{width:100%;border-collapse:collapse;font-size:.83rem;font-family:ui-monospace,monospace;}
+  .cost td,.cost th{padding:.3rem .4rem;border-bottom:1px solid var(--border);text-align:left;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Inside the T-solver: what happens when p ∧ q ∧ r arrives</h1>
+  <p class="sub">Opening the black box on the exact branch from the DPLL(T) trace: the SAT solver believes
+     p = q = r = true, and hands the theory solver three assertions plus a check request.</p>
+
+  <div class="keycard">
+    <b>The mental-model fix:</b> the T-solver <b>never receives a formula</b> like p ∧ q ∧ r.
+    It receives a <b>sequence of calls</b> — one <code>assertLit</code> per assigned literal (in assignment order),
+    then one <code>check()</code> when propagation settles. Each call is a tiny local operation on
+    <b>bounds + tableau + values β</b>. There is no parsing, no reconstruction, no matrix inversion — ever.
+  </div>
+
+  <div class="controls">
+    <button id="prevBtn" onclick="nav(-1)">← Prev</button>
+    <button id="playBtn" class="play" onclick="togglePlay()">▶ Play</button>
+    <button id="nextBtn" onclick="nav(1)">Next →</button>
+    <button class="reset" onclick="goTo(0)">⟲ Reset</button>
+    <span class="stepcount" id="stepCount"></span>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="stage">
+    <div>
+      <div class="panel">
+        <h3>Call queue (what the wrapper sends)</h3>
+        <div id="callQueue"></div>
+      </div>
+      <div class="panel" style="margin-top:1rem">
+        <h3>Theory state</h3>
+        <div id="tableau"></div>
+        <table class="bt" id="btab"></table>
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <h3>Executing procedure (line by line)</h3>
+        <div id="procs"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="narr" id="narr"></div>
+  <div id="explHost"></div>
+
+  <div class="cost" id="costBox"></div>
+</div>
+
+<script>
+"use strict";
+const VARS = ["x","y","s"];
+const INF = null;
+
+const CALLS = [
+  {txt:"assertLit(p = true)   →  AssertUpper(s ≤ 5)", atom:"p : x + y ≤ 5"},
+  {txt:"assertLit(q = true)   →  AssertLower(x ≥ 3)", atom:"q : x ≥ 3"},
+  {txt:"assertLit(r = true)   →  AssertLower(y ≥ 3)", atom:"r : y ≥ 3"},
+  {txt:"check()", atom:"is the conjunction feasible?"}
+];
+
+const PROCS = {
+  AssertUpper: [
+    "procedure AssertUpper(xᵢ ≤ cᵢ)",
+    "  if cᵢ ≥ uᵢ then return SAT     // already implied",
+    "  if cᵢ < lᵢ then return UNSAT   // immediate conflict",
+    "  uᵢ := cᵢ",
+    "  if xᵢ nonbasic ∧ β(xᵢ) > cᵢ then",
+    "    update(xᵢ, cᵢ)",
+    "  return OK"
+  ],
+  AssertLower: [
+    "procedure AssertLower(xᵢ ≥ cᵢ)",
+    "  if cᵢ ≤ lᵢ then return SAT",
+    "  if cᵢ > uᵢ then return UNSAT",
+    "  lᵢ := cᵢ",
+    "  if xᵢ nonbasic ∧ β(xᵢ) < cᵢ then",
+    "    update(xᵢ, cᵢ)",
+    "  return OK"
+  ],
+  update: [
+    "procedure update(xᵢ, v)      // xᵢ nonbasic",
+    "  Δ := v − β(xᵢ)",
+    "  for each xⱼ ∈ B:",
+    "    β(xⱼ) := β(xⱼ) + aⱼᵢ·Δ",
+    "  β(xᵢ) := v"
+  ],
+  Check: [
+    "procedure Check()",
+    "  loop",
+    "    pick basic xᵢ with β(xᵢ) < lᵢ ∨ β(xᵢ) > uᵢ",
+    "    if none: return SAT",
+    "    if β(xᵢ) < lᵢ then …",
+    "    if β(xᵢ) > uᵢ then",
+    "      pick nonbasic xⱼ: (aᵢⱼ<0 ∧ β(xⱼ)<uⱼ) ∨ (aᵢⱼ>0 ∧ β(xⱼ)>lⱼ)",
+    "      if none: return UNSAT   ◀ CONFLICT",
+    "      pivotAndUpdate(xᵢ, xⱼ, uᵢ)"
+  ],
+  Explain: [
+    "buildExplanation(s, u-case)",
+    "  // row: s = x + y , β(s)=6 > u_s=5",
+    "  N⁺ = {x, y}   (all row coefficients > 0)",
+    "  s_min = Σ a·lⱼ over N⁺ = 1·3 + 1·3 = 6",
+    "  add violated bound:  s ≤ 5",
+    "  Γ = {x ≥ 3, y ≥ 3, s ≤ 5}",
+    "  map bounds → atoms {q, r, p} → clause (¬q ∨ ¬r ∨ ¬p)"
+  ]
+};
+
+const STEPS = [
+{ title:"What the wrapper actually sends", tag:"ENTRY", tagCls:"info", callIdx:-1, proc:null, line:null,
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[INF,INF],y:[INF,INF],s:[INF,INF]}, beta:{x:0,y:0,s:0},
+  changed:{}, stuck:{}, viol:[], explShow:0,
+  note:`The SAT layer assigned <b>p</b> (decision), then propagated <b>q</b> and <b>r</b>.
+        So the T-solver receives <b>four separate calls</b>, in exactly that order — never a conjunction:<br>
+        ① assertLit(p=true) &nbsp; ② assertLit(q=true) &nbsp; ③ assertLit(r=true) &nbsp; ④ check()<br><br>
+        State on entry: tableau row <b>s = x + y</b> (s basic; x, y nonbasic), all values 0, no bounds.
+        The two invariants: every row holds under β; every nonbasic is within its bounds.`,
+  cost:false },
+
+{ title:"Call ① — assertLit(p = true)", tag:"ASSERT", tagCls:"act", callIdx:0, proc:"AssertUpper", line:4,
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[INF,INF],y:[INF,INF],s:[INF,5]}, beta:{x:0,y:0,s:0},
+  changed:{"bnd.s.u":1}, stuck:{}, viol:[], explShow:0,
+  note:`p's atom is x + y ≤ 5 — a sum, so it acts on the slack: <b>AssertUpper(s ≤ 5)</b>.<br>
+        • Line 2: 5 ≥ u_s = +∞? No — tighter, continue.<br>
+        • Line 3: 5 &lt; l_s = −∞? No — no immediate conflict.<br>
+        • Line 4: <b>u_s := 5</b>.<br>
+        • Line 5: s is <i>basic</i> → skipped (updates only move nonbasics; basics may drift out of
+        bounds until Check repairs them).<br>
+        • Line 6: <b>return OK</b>. Cost: O(1). β untouched.`,
+  cost:false },
+
+{ title:"Call ② — assertLit(q = true): set the bound", tag:"ASSERT", tagCls:"act", callIdx:1, proc:"AssertLower", line:4,
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[INF,INF],s:[INF,5]}, beta:{x:0,y:0,s:0},
+  changed:{"bnd.x.l":1}, stuck:{}, viol:[], explShow:0,
+  note:`q's atom is x ≥ 3 — a direct bound, no slack needed: <b>AssertLower(x ≥ 3)</b>.<br>
+        • Line 4: <b>l_x := 3</b>.<br>
+        • Line 5's condition: x is <i>nonbasic</i> and β(x) = 0 &lt; 3 → <b>true</b> → update(x, 3) fires.
+        A nonbasic must always sit inside its bounds (invariant 4) — so it must move <i>now</i>.`,
+  cost:false },
+
+{ title:"Call ② — update(x, 3) executes", tag:"UPDATE", tagCls:"act", callIdx:1, proc:"update", line:3,
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[INF,INF],s:[INF,5]}, beta:{x:3,y:0,s:3},
+  changed:{"beta.x":1,"beta.s":1}, stuck:{}, viol:[], explShow:0,
+  note:`<b>Δ = 3 − 0 = 3.</b> Loop over basics containing x — only s: β(s) := 0 + a_{s,x}·Δ = 0 + 1·3 = <b>3</b>.
+        Then β(x) := 3.<br>
+        Row still holds: s = x + y = 3 + 0 = 3 ✓. x sits exactly at its lower bound ✓.
+        <b>Return OK</b>. Total cost of the call: one multiply-add per basic — O(|B|).`,
+  cost:false },
+
+{ title:"Call ③ — assertLit(r = true): set the bound", tag:"ASSERT", tagCls:"act", callIdx:2, proc:"AssertLower", line:4,
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[3,INF],s:[INF,5]}, beta:{x:3,y:0,s:3},
+  changed:{"bnd.y.l":1}, stuck:{}, viol:[], explShow:0,
+  note:`Same pattern: <b>AssertLower(y ≥ 3)</b>, line 4: <b>l_y := 3</b>.
+        Line 5: y nonbasic, β(y) = 0 &lt; 3 → update(y, 3) fires.`,
+  cost:false },
+
+{ title:"Call ③ — update(y, 3) executes", tag:"UPDATE", tagCls:"act", callIdx:2, proc:"update", line:3,
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[3,INF],s:[INF,5]}, beta:{x:3,y:3,s:6},
+  changed:{"beta.y":1,"beta.s":1}, stuck:{}, viol:[], explShow:0,
+  note:`Δ = 3 → β(s) := 3 + 1·3 = <b>6</b>, β(y) := 3. Row holds: 3 + 3 = 6 ✓. <b>Return OK</b>.<br>
+        <b>All three asserts returned OK.</b> The T-solver has not complained — and it shouldn't yet:
+        s is basic, and basics are allowed to violate bounds <i>between</i> Checks. Judgement day is call ④.`,
+  cost:false },
+
+{ title:"Call ④ — check(): find the offender", tag:"CHECK", tagCls:"info", callIdx:3, proc:"Check", line:3,
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[3,INF],s:[INF,5]}, beta:{x:3,y:3,s:6},
+  changed:{}, stuck:{}, viol:["beta.s"], explShow:0,
+  note:`Propagation reached a fixpoint, so the wrapper calls <b>check()</b>.<br>
+        <b>Line 3:</b> scan basics for one outside its bounds → <b>s</b>: β(s) = 6 &gt; u_s = 5.
+        Note where 6 came from: it is exactly l_x + l_y — the two updates dragged s along.
+        Line 4 would return SAT if nothing violated; here we proceed to the β &gt; u branch (line 6).`,
+  cost:false },
+
+{ title:"check(): scan for a rescuer — none", tag:"CHECK", tagCls:"info", callIdx:3, proc:"Check", line:7,
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[3,INF],s:[INF,5]}, beta:{x:3,y:3,s:6},
+  changed:{}, stuck:{x:1,y:1}, viol:["beta.s"], explShow:0,
+  note:`<b>Line 7:</b> s must <i>decrease</i>. Candidates need room:
+        (a &lt; 0 ∧ β &lt; u) — push a negative-coefficient var up — or
+        (a &gt; 0 ∧ β &gt; l) — pull a positive-coefficient var down.<br>
+        • <b>x</b>: a = +1 &gt; 0, needs β(x) &gt; l_x → 3 &gt; 3? <span style="color:var(--red);font-weight:700">No — stuck at its lower bound.</span><br>
+        • <b>y</b>: a = +1 &gt; 0, needs β(y) &gt; l_y → 3 &gt; 3? <span style="color:var(--red);font-weight:700">No — stuck too.</span>`,
+  cost:false },
+
+{ title:"check(): line 8 — UNSAT", tag:"CONFLICT", tagCls:"unsat", callIdx:3, proc:"Check", line:8,
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[3,INF],s:[INF,5]}, beta:{x:3,y:3,s:6},
+  changed:{}, stuck:{x:1,y:1}, viol:["beta.s"], explShow:1,
+  note:`<b>Line 8: return UNSAT.</b> And the reason is stronger than "this assignment fails":
+        both coefficients in s's row are positive, so s is <b>minimized</b> precisely when x and y sit at
+        their lower bounds — which is the current point. β(s) = 6 is the <i>smallest s any feasible point
+        can have</i>. Every assignment of x, y satisfying q and r gives s ≥ 6 &gt; 5.
+        The three atoms together are arithmetic-impossible — and the solver knows <i>why</i>.`,
+  cost:false },
+
+{ title:"Building Γ — the unsat certificate", tag:"EXPLAIN", tagCls:"unsat", callIdx:3, proc:"Explain", line:3,
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[3,INF],s:[INF,5]}, beta:{x:3,y:3,s:6},
+  changed:{}, stuck:{x:1,y:1}, viol:["beta.s"], explShow:2,
+  note:`check() must return not just "UNSAT" but <b>which bounds clash</b> (the SAT solver needs a clause).<br>
+        From the row and the asserted bounds: s = x + y with x ≥ 3 and y ≥ 3 forces
+        <b>s ≥ 1·3 + 1·3 = 6</b>. The minimum of s over the bounds is 6 — the stuck point <i>was</i> that minimum.`,
+  cost:false },
+
+{ title:"Γ = {x ≥ 3, y ≥ 3, s ≤ 5}", tag:"EXPLAIN", tagCls:"unsat", callIdx:3, proc:"Explain", line:5,
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[3,INF],s:[INF,5]}, beta:{x:3,y:3,s:6},
+  changed:{}, stuck:{x:1,y:1}, viol:["beta.s"], explShow:3,
+  note:`s ≥ 6 contradicts the violated bound <b>s ≤ 5</b>. So the certificate is
+        <b>Γ = {x ≥ 3, y ≥ 3, s ≤ 5}</b>.<br>
+        It is <b>minimal</b>: drop any one bound and the contradiction disappears
+        (x ≥ 3, s ≤ 5 alone → pick y = 0; y ≥ 3, s ≤ 5 alone → pick x = 0; x, y ≥ 3 alone → s = 6 is fine).
+        Minimality matters: smaller Γ → shorter learned clause → stronger pruning.`,
+  cost:false },
+
+{ title:"Γ → atoms → learned clause", tag:"EXPLAIN", tagCls:"unsat", callIdx:3, proc:"Explain", line:6,
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[3,INF],s:[INF,5]}, beta:{x:3,y:3,s:6},
+  changed:{}, stuck:{x:1,y:1}, viol:["beta.s"], explShow:4,
+  note:`Each bound in Γ maps back through the naming table: x ≥ 3 ↔ <b>q</b>, y ≥ 3 ↔ <b>r</b>, s ≤ 5 ↔ <b>p</b>.
+        All three were asserted <b>true</b>, so the falsified literals are ¬q, ¬r, ¬p and the clause is
+        <b>C = (¬q ∨ ¬r ∨ ¬p)</b>.<br>
+        check() returns {SAT? no — UNSAT, clause C} to the wrapper.`,
+  cost:false },
+
+{ title:"Back in the SAT solver", tag:"RETURN", tagCls:"sat", callIdx:3, proc:null, line:null,
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[3,INF],s:[INF,5]}, beta:{x:3,y:3,s:6},
+  changed:{}, stuck:{}, viol:[], explShow:4,
+  note:`The SAT solver treats C exactly like any conflict clause (your <code>analyze()</code> path):
+        p, q, r were all assigned at level 1 → backtrack to level 0 → C is unit → <b>p := false</b>.
+        The theory solver pops its bounds stack (l_x, l_y, u_s → ∞) — no rows are rebuilt.<br>
+        On the next check(), the branch p=false, q=true, r=true is feasible (s = 6 with no upper bound),
+        and the whole formula ends <b>SAT</b> with model x = 3, y = 3.`,
+  cost:true }
+];
+
+// ---------- render ----------
+let cur = 0, timer = null;
+
+function render(){
+  const s = STEPS[cur];
+  document.getElementById("stepCount").textContent = "Step " + (cur+1) + " / " + STEPS.length;
+  document.getElementById("prevBtn").disabled = cur === 0;
+  document.getElementById("nextBtn").disabled = cur === STEPS.length - 1;
+  const dots = document.getElementById("dots"); dots.innerHTML = "";
+  STEPS.forEach((st,i)=>{
+    const d = document.createElement("button");
+    d.className = "dot" + (i===cur?" on":(i<cur?" done":""));
+    d.title = st.title; d.onclick = ()=>goTo(i);
+    dots.appendChild(d);
+  });
+
+  // call queue
+  const cq = document.getElementById("callQueue"); cq.innerHTML = "";
+  CALLS.forEach((c,i)=>{
+    const div = document.createElement("div");
+    let cls = "call", ret = "";
+    if (i === s.callIdx){ cls += " active"; }
+    else if (i < s.callIdx){ cls += " done"; }
+    if (i < s.callIdx || (i === s.callIdx && s.tag === "CONFLICT")) ret = `<span class="ret ok">OK</span>`;
+    if (i === 3 && (s.tag === "CONFLICT" || s.proc === "Explain")) ret = `<span class="ret unsat">UNSAT</span>`;
+    if (i === s.callIdx && i < 3 && (s.tag === "ASSERT" || s.tag === "UPDATE")) ret = `<span class="ret ok">OK</span>`;
+    div.className = cls;
+    div.innerHTML = `<span class="num">${i+1}</span><span>${c.txt}<br>
+                     <span style="font-size:.72rem;color:var(--muted)">${c.atom}</span></span>${ret}`;
+    cq.appendChild(div);
+  });
+
+  // tableau
+  const tb = document.getElementById("tableau"); tb.innerHTML = "";
+  s.rows.forEach(r=>{
+    const div = document.createElement("div");
+    div.className = "trow";
+    let html = `<span class="chip">${r.basic}</span> = `;
+    r.terms.forEach(([v,c])=>{
+      let cls = "term" + (s.stuck[v] ? " stuck" : "") + (s.proc==="Explain" ? " hot" : "");
+      html += `<span class="${cls}"><span class="coef">${c<0?"−":"+"}${Math.abs(c)}</span>${v}</span>`;
+    });
+    div.innerHTML = html;
+    tb.appendChild(div);
+  });
+
+  // bounds table
+  const bt = document.getElementById("btab");
+  let h = `<tr><th>var</th><th>l</th><th>u</th><th>β</th><th>role</th><th>status</th></tr>`;
+  VARS.forEach(v=>{
+    const [l,u] = s.bounds[v];
+    const isB = s.basics.includes(v);
+    const out = isB && ((l!==null && s.beta[v] < l) || (u!==null && s.beta[v] > u));
+    const cell = (key,val)=>`<td class="${s.changed[key]?"chg":""}">${val}</td>`;
+    h += `<tr>
+      <td><b>${v}</b></td>
+      ${cell("bnd."+v+".l", l===null?"−∞":l)}
+      ${cell("bnd."+v+".u", u===null?"+∞":u)}
+      ${cell("beta."+v, s.beta[v])}
+      <td><span class="rolechip ${isB?"B":"N"}">${isB?"BASIC":"NONBASIC"}</span></td>
+      <td>${ s.viol.includes("beta."+v)
+              ? `<span style="color:var(--red);font-weight:800">OUT OF BOUNDS</span>`
+              : (isB ? `<span style="color:var(--green);font-weight:700">ok</span>`
+                     : `<span style="color:var(--muted)">in range</span>`) }</td>
+    </tr>`;
+  });
+  bt.innerHTML = h;
+
+  // pseudocode
+  const ph = document.getElementById("procs"); ph.innerHTML = "";
+  Object.keys(PROCS).forEach(p=>{
+    const box = document.createElement("div");
+    const active = s.proc === p;
+    box.className = "procbox codebox" + (active ? "" : " idle");
+    let inner = `<span class="procname">▍ ${p}</span>\n`;
+    PROCS[p].forEach((ln,i)=>{
+      let cls = "ln";
+      if (active && s.line === i+1) cls += " active";
+      inner += `<span class="${cls}">${ln}</span>`;
+    });
+    box.innerHTML = inner;
+    ph.appendChild(box);
+  });
+
+  // narration
+  document.getElementById("narr").innerHTML = `<b>${s.title}</b><br>${s.note}`;
+
+  // explanation panel (progressive)
+  const explLines = [
+    null,
+    `<div class="step new">row: s = x + y &nbsp;with&nbsp; x ≥ 3, y ≥ 3 &nbsp;⟹&nbsp; s ≥ 6</div>`,
+    `<div class="step">s = x + y, x ≥ 3, y ≥ 3 ⟹ s ≥ 6</div>
+     <div class="step new">s ≥ 6 &nbsp;∧&nbsp; s ≤ 5 &nbsp;⟹&nbsp; ⟂ &nbsp;&nbsp;⟹&nbsp; Γ = {x ≥ 3, y ≥ 3, s ≤ 5}</div>`,
+    `<div class="step">Γ = {x ≥ 3, y ≥ 3, s ≤ 5} — minimal: drop any one, contradiction dies</div>`,
+    `<div class="step">Γ = {x ≥ 3, y ≥ 3, s ≤ 5}</div>
+     <div class="step new">atoms: {q, r, p} all TRUE ⟹ learned clause C = (¬q ∨ ¬r ∨ ¬p)</div>`
+  ];
+  const eh = document.getElementById("explHost");
+  eh.innerHTML = s.explShow > 0 ? `
+    <div class="expl">
+      <h4>Explanation Γ — built step by step</h4>
+      ${explLines[s.explShow]}
+      ${s.explShow >= 4 ? `<div class="proof">check() returns: UNSAT with clause (¬q ∨ ¬r ∨ ¬p)</div>` : ``}
+    </div>` : "";
+
+  // cost box
+  document.getElementById("costBox").innerHTML = s.cost ? `
+    <h3 style="margin:0 0 .5rem;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)">
+      Total work done inside the black box</h3>
+    <table>
+      <tr><th>call</th><th>work</th><th>cost</th></tr>
+      <tr><td>assertLit(p)</td><td>set u_s = 5 (s basic → no update)</td><td>O(1)</td></tr>
+      <tr><td>assertLit(q)</td><td>set l_x = 3 + one update (1 basic)</td><td>O(|B|) = O(1)</td></tr>
+      <tr><td>assertLit(r)</td><td>set l_y = 3 + one update (1 basic)</td><td>O(|B|) = O(1)</td></tr>
+      <tr><td>check()</td><td>scan 1 row, 2 candidates, 0 pivots → UNSAT</td><td>O(row)</td></tr>
+      <tr><td>explanation</td><td>Γ from the row + bounds → 3-literal clause</td><td>O(row)</td></tr>
+    </table>
+    <p style="margin:.6rem 0 0;font-size:.85rem;color:var(--muted)">
+      No matrix inversion, no reconstruction, no restart. The "black box" is
+      <b>incremental state + tiny local operations</b> — that is the entire trick of the Dutertre–de Moura design.</p>`
+    : ``;
+}
+
+function goTo(i){ cur = Math.max(0, Math.min(STEPS.length-1, i)); render(); }
+function nav(d){ stopPlay(); goTo(cur+d); }
+function togglePlay(){
+  if (timer){ stopPlay(); return; }
+  if (cur >= STEPS.length-1) goTo(0);
+  document.getElementById("playBtn").textContent = "⏸ Pause";
+  timer = setInterval(()=>{ if (cur >= STEPS.length-1){ stopPlay(); return; } goTo(cur+1); }, 2400);
+}
+function stopPlay(){
+  if (timer){ clearInterval(timer); timer = null; }
+  const b = document.getElementById("playBtn"); if (b) b.textContent = "▶ Play";
+}
+document.addEventListener("keydown", e=>{
+  if (e.key === "ArrowRight") nav(1);
+  if (e.key === "ArrowLeft") nav(-1);
+  if (e.key === " ") { e.preventDefault(); togglePlay(); }
+});
+
+render();
+</script>
+</body>
+</html>

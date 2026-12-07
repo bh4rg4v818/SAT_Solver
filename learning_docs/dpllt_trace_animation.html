@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DPLL(T) Full Trace — From Clauses to Model</title>
+<style>
+  :root{
+    --bg:#f8fafc; --panel:#ffffff; --border:#e2e8f0; --ink:#0f172a; --muted:#64748b;
+    --blue:#2563eb; --bluebg:#dbeafe; --purple:#7c3aed; --purplebg:#ede9fe;
+    --red:#dc2626; --redbg:#fee2e2; --green:#16a34a; --greenbg:#dcfce7;
+    --amber:#d97706; --amberbg:#fef3c7;
+  }
+  *{box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       background:var(--bg);color:var(--ink);margin:0;padding:1.25rem;line-height:1.55;}
+  .wrap{max-width:1150px;margin:0 auto;}
+  h1{font-size:1.4rem;margin:0 0 .2rem;color:var(--blue);}
+  h2{font-size:1.05rem;margin:1.6rem 0 .5rem;color:var(--ink);border-bottom:2px solid var(--border);padding-bottom:.3rem;}
+  p.sub{color:var(--muted);margin:0 0 1rem;font-size:.95rem;}
+
+  /* ---- recipe ---- */
+  .recipe{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:.7rem;margin-bottom:.5rem;}
+  .rstep{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:.7rem .85rem;font-size:.85rem;}
+  .rstep b{color:var(--blue);display:block;margin-bottom:.25rem;}
+  .rstep .n{display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:50%;
+            background:var(--blue);color:#fff;font-weight:800;margin-right:.4rem;font-size:.8rem;}
+
+  /* ---- static problem cards ---- */
+  .problem{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1rem;}
+  @media (max-width:900px){.problem{grid-template-columns:1fr;}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:.9rem 1rem;}
+  .card h3{margin:0 0 .55rem;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);}
+  .clause-line{font-family:ui-monospace,monospace;font-size:.95rem;padding:.15rem 0;}
+  table.map{width:100%;border-collapse:collapse;font-size:.85rem;}
+  table.map th{font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);
+               text-align:left;padding:.25rem .35rem;border-bottom:2px solid var(--border);}
+  table.map td{padding:.35rem .35rem;border-bottom:1px solid var(--border);font-family:ui-monospace,monospace;}
+  .bool{display:inline-block;min-width:20px;text-align:center;font-weight:800;color:var(--purple);}
+
+  /* ---- controls ---- */
+  .controls{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:1rem 0;
+            background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:.7rem .9rem;}
+  button{background:var(--blue);color:#fff;border:none;padding:.45rem .95rem;border-radius:7px;
+         font-size:.9rem;font-weight:600;cursor:pointer;}
+  button:hover{background:#1d4ed8;}
+  button:disabled{opacity:.4;cursor:not-allowed;}
+  button.play{background:var(--green);} button.play:hover{background:#15803d;}
+  button.reset{background:#f1f5f9;color:var(--ink);border:1px solid var(--border);}
+  .dots{display:flex;gap:.35rem;flex-wrap:wrap;margin-left:auto;}
+  .dot{width:11px;height:11px;border-radius:50%;background:#cbd5e1;cursor:pointer;border:none;padding:0;}
+  .dot.on{background:var(--blue);transform:scale(1.25);}
+  .dot.done{background:#93c5fd;}
+  .stepcount{font-size:.85rem;color:var(--muted);font-weight:600;}
+
+  /* ---- stage ---- */
+  .stage{display:grid;grid-template-columns:1fr 1fr;gap:1rem;}
+  @media (max-width:900px){.stage{grid-template-columns:1fr;}}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:.9rem 1rem;}
+  .panel h3{margin:0 0 .55rem;font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);}
+
+  /* clause board */
+  .cl{display:flex;align-items:center;gap:.45rem;padding:.4rem .55rem;border:1px solid var(--border);
+      border-radius:8px;margin-bottom:.4rem;font-family:ui-monospace,monospace;font-size:.9rem;flex-wrap:wrap;}
+  .cl.sat{background:var(--greenbg);border-color:#bbf7d0;}
+  .cl.unit{background:var(--amberbg);border-color:#fcd34d;}
+  .cl.falsified{background:var(--redbg);border-color:#fecaca;}
+  .cl.learned{border-style:dashed;}
+  .cl .cid{font-weight:800;color:var(--muted);min-width:26px;}
+  .litc{padding:.08rem .45rem;border-radius:6px;background:#f1f5f9;border:1px solid var(--border);}
+  .litc.T{background:var(--greenbg);color:var(--green);border-color:#bbf7d0;font-weight:700;}
+  .litc.F{background:var(--redbg);color:var(--red);border-color:#fecaca;text-decoration:line-through;}
+  .clst{margin-left:auto;font-size:.72rem;font-weight:800;letter-spacing:.04em;}
+  .clst.s{color:var(--green);} .clst.u{color:var(--amber);} .clst.f{color:var(--red);} .clst.o{color:var(--muted);}
+  .newlearn{animation:pop .5s ease;}
+  @keyframes pop{0%{transform:scale(.85);opacity:0}70%{transform:scale(1.04)}100%{transform:scale(1);opacity:1}}
+
+  /* trail */
+  .trailitem{display:flex;gap:.5rem;align-items:center;font-size:.85rem;padding:.22rem 0;
+             font-family:ui-monospace,monospace;}
+  .lvltag{font-size:.68rem;font-weight:800;background:#f1f5f9;color:var(--muted);
+          border-radius:4px;padding:.05rem .4rem;min-width:34px;text-align:center;}
+  .lvltag.dec{background:var(--purplebg);color:var(--purple);}
+  .lvltag.thr{background:var(--bluebg);color:var(--blue);}
+  .lvltag.con{background:var(--redbg);color:var(--red);}
+  .trailitem.latest{font-weight:700;}
+
+  /* theory table */
+  table.bt{width:100%;border-collapse:collapse;font-size:.85rem;}
+  table.bt th{font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);
+              text-align:left;padding:.28rem .4rem;border-bottom:2px solid var(--border);}
+  table.bt td{padding:.4rem .4rem;border-bottom:1px solid var(--border);font-family:ui-monospace,monospace;}
+  td.chg{background:var(--amberbg);border-radius:5px;animation:flash 1.2s ease;}
+  td.viol{background:var(--redbg);color:var(--red);font-weight:800;border-radius:5px;animation:flash 1.2s ease;}
+  td.okv{background:var(--greenbg);border-radius:5px;}
+  @keyframes flash{0%{background:#fde68a;}100%{}}
+  .rolechip{font-size:.66rem;font-weight:800;padding:.08rem .4rem;border-radius:5px;letter-spacing:.04em;}
+  .rolechip.B{background:var(--bluebg);color:var(--blue);}
+  .rolechip.N{background:#f1f5f9;color:var(--muted);}
+  .trow{font-family:ui-monospace,monospace;font-size:.95rem;padding:.35rem .5rem;border-radius:8px;margin-bottom:.3rem;}
+  .trow.newrow{background:var(--amberbg);animation:flash 1.2s ease;}
+  .term{display:inline-flex;gap:.2rem;background:#f8fafc;border:1px solid var(--border);
+        padding:.1rem .45rem;border-radius:6px;margin-right:.3rem;}
+  .term.stuck{background:var(--redbg);border-color:#fecaca;}
+  .term.hot{background:var(--amberbg);border-color:#fcd34d;}
+  .coef{font-weight:700;color:var(--muted);font-size:.8rem;}
+  .chip{display:inline-block;padding:.05rem .5rem;border-radius:6px;font-size:.8rem;font-weight:700;
+        background:var(--bluebg);color:var(--blue);}
+
+  /* verdicts & narration */
+  .verdict{display:inline-block;padding:.22rem .7rem;border-radius:7px;font-weight:800;font-size:.8rem;}
+  .verdict.sat{background:var(--greenbg);color:var(--green);}
+  .verdict.unsat{background:var(--redbg);color:var(--red);}
+  .verdict.info{background:var(--bluebg);color:var(--blue);}
+  .verdict.act{background:var(--purplebg);color:var(--purple);}
+  .narr{background:var(--panel);border:1px solid var(--border);border-left:5px solid var(--blue);
+        border-radius:10px;padding:.85rem 1rem;margin-top:1rem;font-size:.93rem;}
+  .narr b{color:var(--blue);}
+  .expl{margin-top:.8rem;background:var(--redbg);border:1px solid #fecaca;border-radius:10px;padding:.8rem 1rem;font-size:.9rem;}
+  .expl h4{margin:0 0 .4rem;color:var(--red);font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;}
+  .expl .Gamma{font-family:ui-monospace,monospace;background:#fff;border:1px solid #fecaca;
+               border-radius:7px;padding:.5rem .7rem;margin:.4rem 0;}
+  .expl .proof{font-family:ui-monospace,monospace;color:var(--red);font-weight:700;}
+  .modelbox{margin-top:.8rem;background:var(--greenbg);border:1px solid #bbf7d0;border-radius:10px;
+            padding:.8rem 1rem;font-size:.92rem;font-family:ui-monospace,monospace;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>DPLL(T) end-to-end: clauses → atoms → theory → model</h1>
+  <p class="sub">One tiny formula, traced through the <b>entire</b> DPLL(T) loop: SAT decisions, propagation,
+     theory assertions, a theory conflict, the learned clause, backtracking — and the final model.</p>
+
+  <h2>The recipe (how we approach any formula)</h2>
+  <div class="recipe">
+    <div class="rstep"><b><span class="n">1</span>Name the atoms</b>
+      Each distinct arithmetic atom becomes one boolean variable. The SAT solver only ever sees q, r, p — never arithmetic.</div>
+    <div class="rstep"><b><span class="n">2</span>Preprocess atoms into the theory</b>
+      Bounds like x ≥ 3 become bounds on x. Sum atoms like x + y ≤ 5 get a <b>slack</b>: a tableau row s = x + y, so the atom is just the bound s ≤ 5.</div>
+    <div class="rstep"><b><span class="n">3</span>Run CDCL, mirror every assignment</b>
+      Every time the SAT layer decides or propagates a variable, the theory solver is told: <i>assert that atom as true/false</i> (true → tighten one way; false → the other way, strict → +δ).</div>
+    <div class="rstep"><b><span class="n">4</span>Check at fixpoints, learn from theory</b>
+      When propagation settles, theory <b>Check()</b> runs (dual simplex + pivots). Conflict? It returns an explanation Γ = a few bounds that arithmetic-proves contradictory → learned clause → backtrack.</div>
+  </div>
+
+  <h2>The problem</h2>
+  <div class="problem">
+    <div class="card">
+      <h3>Clauses (boolean view)</h3>
+      <div class="clause-line">Φ = (q ∨ p) ∧ (r ∨ p) ∧ (¬p ∨ q) ∧ (¬p ∨ r)</div>
+      <p style="font-size:.85rem;color:var(--muted);margin:.5rem 0 0">
+        Reading: p forces q and r (clauses 3, 4); and you must have q or p, r or p (clauses 1, 2).
+        Notice boolean reasoning alone <b>cannot</b> derive ¬p — only arithmetic can. That is the whole point of DPLL(T).</p>
+    </div>
+    <div class="card">
+      <h3>Theory atoms &amp; naming</h3>
+      <table class="map">
+        <tr><th>bool</th><th>atom</th><th>if TRUE</th><th>if FALSE</th></tr>
+        <tr><td class="bool">p</td><td>x + y ≤ 5</td><td>s ≤ 5</td><td>s ≥ 5+δ</td></tr>
+        <tr><td class="bool">q</td><td>x ≥ 3</td><td>l_x := 3</td><td>x ≤ 3−δ</td></tr>
+        <tr><td class="bool">r</td><td>y ≥ 3</td><td>l_y := 3</td><td>y ≤ 3−δ</td></tr>
+      </table>
+      <p style="font-size:.8rem;color:var(--muted);margin:.5rem 0 0">
+        p's atom is over a sum, so preprocessing creates slack <b>s</b> with tableau row <b>s = x + y</b>.
+        δ is the paper's symbolic infinitesimal (Section 5): ¬(s ≤ 5) means s &gt; 5, a strict bound.</p>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="prevBtn" onclick="nav(-1)">← Prev</button>
+    <button id="playBtn" class="play" onclick="togglePlay()">▶ Play</button>
+    <button id="nextBtn" onclick="nav(1)">Next →</button>
+    <button class="reset" onclick="goTo(0)">⟲ Reset</button>
+    <span class="stepcount" id="stepCount"></span>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="stage">
+    <div>
+      <div class="panel">
+        <h3>Clause board (what the SAT solver sees)</h3>
+        <div id="clauseBoard"></div>
+      </div>
+      <div class="panel" style="margin-top:1rem">
+        <h3>Theory state (tableau + bounds + β)</h3>
+        <div id="tableau"></div>
+        <table class="bt" id="btab"></table>
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <h3>Trail (decisions &amp; propagations)</h3>
+        <div id="trail"></div>
+      </div>
+      <div class="panel" style="margin-top:1rem">
+        <h3>Model (theory values)</h3>
+        <div id="modelBox" class="modelbox" style="margin-top:0"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="narr" id="narr"></div>
+  <div id="explHost"></div>
+
+<script>
+"use strict";
+const VARS = ["x","y","s"];
+const INF = null;
+
+const CLAUSES = [
+  {id:"C1", lits:[{v:"q",pos:true}, {v:"p",pos:true}]},
+  {id:"C2", lits:[{v:"r",pos:true}, {v:"p",pos:true}]},
+  {id:"C3", lits:[{v:"p",pos:false},{v:"q",pos:true}]},
+  {id:"C4", lits:[{v:"p",pos:false},{v:"r",pos:true}]},
+  {id:"C5", lits:[{v:"p",pos:false},{v:"q",pos:false},{v:"r",pos:false}], learned:true}
+];
+
+// ---- the trace ----
+// asg: p/q/r -> 1 (true), 0 (false), null (unassigned)
+const STEPS = [
+{ title:"Setup", tag:"INIT", tagCls:"info", asg:{p:null,q:null,r:null}, c5:false,
+  trail:[],
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[INF,INF],y:[INF,INF],s:[INF,INF]}, beta:{x:0,y:0,s:0},
+  changed:{}, stuck:{}, viol:[],
+  note:`<b>Everything is preprocessed before search starts.</b><br>
+        • Atom map: q ↔ (x ≥ 3), r ↔ (y ≥ 3), p ↔ (x + y ≤ 5).<br>
+        • p's sum-atom becomes slack <b>s</b> with row <b>s = x + y</b> — p true will just mean u_s = 5.<br>
+        • Initial theory state: s basic (= x + y), x and y nonbasic, all values 0, all bounds infinite.
+        Invariants: every row holds under β; every nonbasic is inside its bounds.`,
+  model:"no model yet" },
+
+{ title:"Level 1 · DECIDE p := true", tag:"DECIDE", tagCls:"act", asg:{p:1,q:null,r:null}, c5:false,
+  trail:[{lvl:"L1",kind:"dec",txt:"p := true"}],
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[INF,INF],y:[INF,INF],s:[INF,5]}, beta:{x:0,y:0,s:0},
+  changed:{"bnd.s.u":1}, stuck:{}, viol:[],
+  note:`<b>Decision (heuristic picks p, tries true).</b> The SAT layer just flips a boolean.<br>
+        Theory mirror — <b>AssertUpper(s ≤ 5)</b>: line 2 (−bound check) and line 3 (contradiction check) pass,
+        so line 4 sets <b>u_s := 5</b>. s is <i>basic</i>, so line 5 does nothing (updates only move nonbasics).
+        β(s) = 0 ≤ 5 — no violation yet. Clauses 1 and 2 are satisfied; clauses 3 and 4 are now <b>unit</b>.`,
+  model:"x = 0, y = 0 (s = 0)" },
+
+{ title:"Propagate q := true (from C3)", tag:"PROPAGATE", tagCls:"act", asg:{p:1,q:1,r:null}, c5:false,
+  trail:[{lvl:"L1",kind:"dec",txt:"p := true"},
+         {lvl:"L1",kind:"prop",txt:"q := true  (C3: ¬p ∨ q)"}],
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[INF,INF],s:[INF,5]}, beta:{x:3,y:0,s:3},
+  changed:{"bnd.x.l":1,"beta.x":1,"beta.s":1}, stuck:{}, viol:[],
+  note:`C3 = (¬p ∨ q): ¬p is now false → clause is unit → <b>q := true</b>.<br>
+        Theory mirror — <b>AssertLower(x ≥ 3)</b>: l_x := 3. x is <i>nonbasic</i> with β(x) = 0 &lt; 3,
+        so line 5 fires <b>update(x, 3)</b>: x slides to its bound and every basic containing x follows —
+        β(s) = 0 + 1·3 = <b>3</b>. Rows still hold, invariants still hold.`,
+  model:"x = 3, y = 0 (s = 3)" },
+
+{ title:"Propagate r := true (from C4)", tag:"PROPAGATE", tagCls:"act", asg:{p:1,q:1,r:1}, c5:false,
+  trail:[{lvl:"L1",kind:"dec",txt:"p := true"},
+         {lvl:"L1",kind:"prop",txt:"q := true  (C3: ¬p ∨ q)"},
+         {lvl:"L1",kind:"prop",txt:"r := true  (C4: ¬p ∨ r)"}],
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[3,INF],s:[INF,5]}, beta:{x:3,y:3,s:6},
+  changed:{"bnd.y.l":1,"beta.y":1,"beta.s":1}, stuck:{}, viol:[],
+  note:`C4 = (¬p ∨ r): unit → <b>r := true</b>.<br>
+        Theory mirror — <b>AssertLower(y ≥ 3)</b>: l_y := 3, β(y) = 0 &lt; 3 → <b>update(y, 3)</b>:
+        β(s) = 3 + 1·3 = <b>6</b>.<br>
+        <b>The boolean layer is perfectly happy</b> — all four clauses are satisfied.
+        But propagation has reached a fixpoint, so it is the theory's turn: <b>Check()</b>.`,
+  model:"x = 3, y = 3 (s = 6)" },
+
+{ title:"Check(): s is out of bounds", tag:"THEORY", tagCls:"info", asg:{p:1,q:1,r:1}, c5:false,
+  trail:[{lvl:"L1",kind:"dec",txt:"p := true"},
+         {lvl:"L1",kind:"prop",txt:"q := true  (C3)"},
+         {lvl:"L1",kind:"prop",txt:"r := true  (C4)"},
+         {lvl:"TH", kind:"thr", txt:"Check(): β(s)=6 > u_s=5"}],
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[3,INF],s:[INF,5]}, beta:{x:3,y:3,s:6},
+  changed:{}, stuck:{x:1,y:1}, viol:["beta.s"],
+  note:`<b>Check, line 3:</b> scan basics → <b>s</b> violates its upper bound
+        (β(s) = 6 > u_s = 5). The 6 is not a coincidence: x and y were each pushed to their
+        lower bounds 3, and s = x + y.<br>
+        <b>Line 10:</b> to pull s down, scan the row s = x + y for a nonbasic with room to move
+        ((a &lt; 0 ∧ β &lt; u) ∨ (a &gt; 0 ∧ β &gt; l)).`,
+  model:"x = 3, y = 3 (s = 6)" },
+
+{ title:"Line 11 · UNSAT — theory conflict", tag:"CONFLICT", tagCls:"unsat", asg:{p:1,q:1,r:1}, c5:false,
+  trail:[{lvl:"L1",kind:"dec",txt:"p := true"},
+         {lvl:"L1",kind:"prop",txt:"q := true  (C3)"},
+         {lvl:"L1",kind:"prop",txt:"r := true  (C4)"},
+         {lvl:"TH", kind:"thr", txt:"Check(): β(s)=6 > u_s=5"},
+         {lvl:"TH", kind:"con", txt:"UNSAT — no pivot possible"}],
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[3,INF],s:[INF,5]}, beta:{x:3,y:3,s:6},
+  changed:{}, stuck:{x:1,y:1}, viol:["beta.s"],
+  note:`Both candidates are <span style="color:var(--red);font-weight:700">stuck at their lower bounds</span>:
+        x has a = +1 and β(x) = 3 = l_x (can't go lower); same for y. No pivot exists →
+        <b>line 11: UNSAT</b>.<br>
+        Every coefficient in s's row is positive, so s is <i>minimized</i> exactly when x and y sit at their
+        lower bounds — which is where they are. That minimal s is 6 &gt; 5: contradiction.`,
+  model:"x = 3, y = 3 (s = 6)",
+  expl:{ gamma:"Γ = { x ≥ 3 , y ≥ 3 , s ≤ 5 }",
+         atoms:"Γ in atoms: { q , r , p } — the three literals currently asserted TRUE",
+         proof:"s = x + y ≥ 3 + 3 = 6 > 5 ⟂   (learned clause: ¬p ∨ ¬q ∨ ¬r)" } },
+
+{ title:"Backtrack to level 0", tag:"BACKTRACK", tagCls:"info", asg:{p:null,q:null,r:null}, c5:true,
+  trail:[{lvl:"L0",kind:"con",txt:"learned C5: (¬p ∨ ¬q ∨ ¬r) — backtracked"}],
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[INF,INF],y:[INF,INF],s:[INF,INF]}, beta:{x:3,y:3,s:6},
+  changed:{"bnd.x.l":1,"bnd.y.l":1,"bnd.s.u":1}, stuck:{}, viol:[],
+  note:`Γ maps back to atoms {q, r, p} → the SAT layer learns <b>C5 = (¬p ∨ ¬q ∨ ¬r)</b>
+        exactly like a propagation conflict (your <code>analyze()</code> path). All three were assigned at
+        level 1 → backtrack to <b>level 0</b>; q, r, p unassigned.<br>
+        <b>Theory backtrack is just a bounds pop:</b> l_x, l_y, u_s return to ∞ (changed cells above).
+        β = (3, 3, 6) <i>survives</i> — it still satisfies the row (3 + 3 = 6) and, with infinite bounds,
+        every nonbasic is trivially in range. This is why backtracking here is nearly free.`,
+  model:"x = 3, y = 3 (s = 6) — kept" },
+
+{ title:"Level 0 · C5 is unit → p := false", tag:"PROPAGATE", tagCls:"act", asg:{p:0,q:null,r:null}, c5:true,
+  trail:[{lvl:"L0",kind:"con",txt:"learned C5: (¬p ∨ ¬q ∨ ¬r)"},
+         {lvl:"L0",kind:"prop",txt:"p := false  (C5 unit)"}],
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[INF,INF],y:[INF,INF],s:[5+"+δ",INF]}, beta:{x:3,y:3,s:6},
+  changed:{"bnd.s.l":1}, stuck:{}, viol:[],
+  note:`With q, r, p unassigned, C5 = (¬p ∨ ¬q ∨ ¬r) is <b>unit</b> → <b>p := false</b>.
+        <span style="color:var(--muted)">This is the payoff: only the theory conflict could derive ¬p —
+        no boolean clause says it.</span><br>
+        Theory mirror — ¬(s ≤ 5) is s &gt; 5, a <b>strict</b> bound: <b>AssertLower(s ≥ 5+δ)</b>
+        (the paper's Section 5 δ-trick). s is basic with β(s) = 6 ≥ 5+δ ✓ — no violation,
+        and any sufficiently small δ works since 6 &gt; 5+δ ⟺ δ &lt; 1.`,
+  model:"x = 3, y = 3 (s = 6)" },
+
+{ title:"Propagate q := true (from C1)", tag:"PROPAGATE", tagCls:"act", asg:{p:0,q:1,r:null}, c5:true,
+  trail:[{lvl:"L0",kind:"con",txt:"learned C5: (¬p ∨ ¬q ∨ ¬r)"},
+         {lvl:"L0",kind:"prop",txt:"p := false  (C5 unit)"},
+         {lvl:"L0",kind:"prop",txt:"q := true  (C1: q ∨ p)"}],
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[INF,INF],s:[5+"+δ",INF]}, beta:{x:3,y:3,s:6},
+  changed:{"bnd.x.l":1}, stuck:{}, viol:[],
+  note:`C1 = (q ∨ p): p is false → unit → <b>q := true</b>.<br>
+        Theory mirror — <b>AssertLower(x ≥ 3)</b>: l_x := 3. x is nonbasic but
+        β(x) = 3 already satisfies the bound → <b>no update needed</b>.
+        (β survived the backtrack, so the theory is already consistent with the re-asserted bound.)`,
+  model:"x = 3, y = 3 (s = 6)" },
+
+{ title:"Propagate r := true (from C2)", tag:"PROPAGATE", tagCls:"act", asg:{p:0,q:1,r:1}, c5:true,
+  trail:[{lvl:"L0",kind:"con",txt:"learned C5: (¬p ∨ ¬q ∨ ¬r)"},
+         {lvl:"L0",kind:"prop",txt:"p := false  (C5 unit)"},
+         {lvl:"L0",kind:"prop",txt:"q := true  (C1)"},
+         {lvl:"L0",kind:"prop",txt:"r := true  (C2: r ∨ p)"}],
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[3,INF],s:[5+"+δ",INF]}, beta:{x:3,y:3,s:6},
+  changed:{"bnd.y.l":1}, stuck:{}, viol:[],
+  note:`C2 = (r ∨ p): unit → <b>r := true</b>. l_y := 3; β(y) = 3 already ✓ — no update.
+        Fixpoint again → <b>Check()</b> runs once more.`,
+  model:"x = 3, y = 3 (s = 6)" },
+
+{ title:"Check(): all bounds satisfied", tag:"THEORY", tagCls:"sat", asg:{p:0,q:1,r:1}, c5:true,
+  trail:[{lvl:"L0",kind:"con",txt:"learned C5: (¬p ∨ ¬q ∨ ¬r)"},
+         {lvl:"L0",kind:"prop",txt:"p := false  (C5 unit)"},
+         {lvl:"L0",kind:"prop",txt:"q := true  (C1)"},
+         {lvl:"L0",kind:"prop",txt:"r := true  (C2)"},
+         {lvl:"TH", kind:"thr", txt:"Check(): all in bounds → SAT"}],
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[3,INF],s:[5+"+δ",INF]}, beta:{x:3,y:3,s:6},
+  changed:{}, stuck:{}, viol:[],
+  note:`<b>Check, line 4: no basic violates its bounds → return SAT.</b><br>
+        • s = 6 ∈ [5+δ, +∞) ✓ (6 &gt; 5, so p is genuinely false)<br>
+        • x = 3 ∈ [3, +∞) ✓ &nbsp;• y = 3 ∈ [3, +∞) ✓<br>
+        The theory hands back the model and confirms the current boolean assignment is arithmetic-feasible.`,
+  model:"x = 3, y = 3 (s = 6) — FEASIBLE" },
+
+{ title:"All clauses satisfied → Φ is SAT", tag:"DONE", tagCls:"sat", asg:{p:0,q:1,r:1}, c5:true,
+  trail:[{lvl:"L0",kind:"con",txt:"learned C5: (¬p ∨ ¬q ∨ ¬r)"},
+         {lvl:"L0",kind:"prop",txt:"p := false  (C5 unit)"},
+         {lvl:"L0",kind:"prop",txt:"q := true  (C1)"},
+         {lvl:"L0",kind:"prop",txt:"r := true  (C2)"},
+         {lvl:"TH", kind:"thr", txt:"Check(): SAT"},
+         {lvl:"L0",kind:"dec",txt:"all clauses satisfied → SAT"}],
+  rows:[{basic:"s",terms:[["x",1],["y",1]]}], basics:["s"],
+  bounds:{x:[3,INF],y:[3,INF],s:[5+"+δ",INF]}, beta:{x:3,y:3,s:6},
+  changed:{}, stuck:{}, viol:[],
+  note:`<b>Done.</b> Atom assignment: q = T, r = T, p = F — and the arithmetic model x = 3, y = 3
+        witnesses it (3 + 3 = 6 &gt; 5).<br><br>
+        <b>The one thing to remember:</b> the boolean clause board looked satisfied at step 4 with p = q = r = true.
+        Only <b>Check()</b> + its explanation Γ could refute that branch and produce C5.
+        That loop — assert → check → explain → learn → backtrack — <i>is</i> DPLL(T).`,
+  model:"FINAL: x = 3, y = 3, s = 6 · q=T, r=T, p=F" }
+];
+
+// ---------- rendering ----------
+let cur = 0, timer = null;
+
+function litVal(lit, asg){
+  const a = asg[lit.v];
+  if (a === null || a === undefined) return null;
+  const boolVal = a === 1;
+  return lit.pos ? boolVal : !boolVal;
+}
+function litTxt(lit){ return (lit.pos ? "" : "¬") + lit.v; }
+
+function renderClauses(s){
+  const host = document.getElementById("clauseBoard");
+  host.innerHTML = "";
+  CLAUSES.forEach(c=>{
+    if (c.learned && !s.c5) return;
+    const div = document.createElement("div");
+    let anyTrue = false, anyNull = false;
+    let chips = "";
+    c.lits.forEach(l=>{
+      const v = litVal(l, s.asg);
+      let cls = "", tag = "—";
+      if (v === true){ cls = "T"; tag = "T"; anyTrue = true; }
+      else if (v === false){ cls = "F"; tag = "F"; }
+      else anyNull = true;
+      chips += `<span class="litc ${cls}">${litTxt(l)} <b>${tag}</b></span>`;
+    });
+    let status, cls;
+    if (anyTrue){ status = "SATISFIED"; cls = "sat"; }
+    else if (anyNull){
+      const un = c.lits.filter(l=>litVal(l,s.asg)===null);
+      status = un.length === 1 ? "UNIT → forces " + litTxt(un[0]) : "open";
+      cls = un.length === 1 ? "unit" : "";
+    } else { status = "FALSIFIED"; cls = "falsified"; }
+    const stCls = cls === "sat" ? "s" : cls === "unit" ? "u" : cls === "falsified" ? "f" : "o";
+    const isNew = c.learned && s.title.startsWith("Backtrack");
+    div.className = "cl " + cls + (c.learned ? " learned" : "") + (isNew ? " newlearn" : "");
+    div.innerHTML = `<span class="cid">${c.id}${c.learned?"*":""}</span>${chips}
+                     <span class="clst ${stCls}">${status}</span>`;
+    host.appendChild(div);
+  });
+}
+
+function renderTrail(s){
+  const host = document.getElementById("trail");
+  host.innerHTML = "";
+  s.trail.forEach((t,i)=>{
+    const d = document.createElement("div");
+    const last = i === s.trail.length - 1;
+    d.className = "trailitem" + (last ? " latest" : "");
+    const k = t.kind === "dec" ? "dec" : t.kind === "thr" ? "thr" : t.kind === "con" ? "con" : "";
+    d.innerHTML = `<span class="lvltag ${k}">${t.lvl}</span><span>${t.txt}</span>`;
+    host.appendChild(d);
+  });
+  if (!s.trail.length) host.innerHTML = `<span style="color:#cbd5e1;font-size:.85rem">— empty —</span>`;
+}
+
+function renderTheory(s){
+  const tb = document.getElementById("tableau"); tb.innerHTML = "";
+  s.rows.forEach((r,ri)=>{
+    const div = document.createElement("div");
+    div.className = "trow" + (s.changed["row."+ri] ? " newrow" : "");
+    let html = `<span class="chip">${r.basic}</span> = `;
+    r.terms.forEach(([v,c])=>{
+      let cls = "term";
+      if (s.stuck[v]) cls += " stuck";
+      html += `<span class="${cls}"><span class="coef">${c<0?"−":"+"}${Math.abs(c)}</span>${v}</span>`;
+    });
+    div.innerHTML = html;
+    tb.appendChild(div);
+  });
+
+  const bt = document.getElementById("btab");
+  let h = `<tr><th>var</th><th>l</th><th>u</th><th>β</th><th>role</th><th>status</th></tr>`;
+  VARS.forEach(v=>{
+    const [l,u] = s.bounds[v];
+    const isB = s.basics.includes(v);
+    const num = x => typeof x === "string" ? parseFloat(x) : x;
+    const out = isB && ((num(l)!==null && s.beta[v] < num(l)) || (num(u)!==null && s.beta[v] > num(u)));
+    const cell = (key,val)=>`<td class="${s.changed[key]?"chg":""}">${val}</td>`;
+    h += `<tr>
+      <td><b>${v}</b></td>
+      ${cell("bnd."+v+".l", l===null?"−∞":l)}
+      ${cell("bnd."+v+".u", u===null?"+∞":u)}
+      ${cell("beta."+v, s.beta[v])}
+      <td><span class="rolechip ${isB?"B":"N"}">${isB?"BASIC":"NONBASIC"}</span></td>
+      <td>${ s.viol.includes("beta."+v)
+              ? `<span style="color:var(--red);font-weight:800">OUT OF BOUNDS</span>`
+              : out ? `<span style="color:var(--red);font-weight:800">check!</span>`
+              : (isB ? `<span style="color:var(--green);font-weight:700">ok</span>`
+                     : `<span style="color:var(--muted)">in range</span>`) }</td>
+    </tr>`;
+  });
+  bt.innerHTML = h;
+}
+
+function render(){
+  const s = STEPS[cur];
+  document.getElementById("stepCount").textContent = "Step " + (cur+1) + " / " + STEPS.length;
+  document.getElementById("prevBtn").disabled = cur === 0;
+  document.getElementById("nextBtn").disabled = cur === STEPS.length - 1;
+  const dots = document.getElementById("dots"); dots.innerHTML = "";
+  STEPS.forEach((st,i)=>{
+    const d = document.createElement("button");
+    d.className = "dot" + (i===cur?" on":(i<cur?" done":""));
+    d.title = st.title; d.onclick = ()=>goTo(i);
+    dots.appendChild(d);
+  });
+
+  renderClauses(s);
+  renderTrail(s);
+  renderTheory(s);
+
+  document.getElementById("modelBox").innerHTML =
+    `<span class="verdict ${s.tagCls}">${s.tag}</span><br><br>${s.model}`;
+
+  document.getElementById("narr").innerHTML = `<b>${s.title}</b><br>${s.note}`;
+
+  const eh = document.getElementById("explHost");
+  eh.innerHTML = s.expl ? `
+    <div class="expl">
+      <h4>Theory explanation → learned clause</h4>
+      <div class="Gamma">${s.expl.gamma}</div>
+      <div>${s.expl.atoms}</div>
+      <div class="proof">${s.expl.proof}</div>
+    </div>` : "";
+}
+
+function goTo(i){ cur = Math.max(0, Math.min(STEPS.length-1, i)); render(); }
+function nav(d){ stopPlay(); goTo(cur+d); }
+function togglePlay(){
+  if (timer){ stopPlay(); return; }
+  if (cur >= STEPS.length-1) goTo(0);
+  document.getElementById("playBtn").textContent = "⏸ Pause";
+  timer = setInterval(()=>{ if (cur >= STEPS.length-1){ stopPlay(); return; } goTo(cur+1); }, 2600);
+}
+function stopPlay(){
+  if (timer){ clearInterval(timer); timer = null; }
+  const b = document.getElementById("playBtn"); if (b) b.textContent = "▶ Play";
+}
+document.addEventListener("keydown", e=>{
+  if (e.key === "ArrowRight") nav(1);
+  if (e.key === "ArrowLeft") nav(-1);
+  if (e.key === " ") { e.preventDefault(); togglePlay(); }
+});
+
+render();
+</script>
+</body>
+</html>

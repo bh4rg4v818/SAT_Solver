@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Why Matrix-Inverse Fails for DPLL(T) Simplex</title>
+<style>
+  :root{
+    --bg:#ffffff;
+    --panel:#f8fafc;
+    --border:#e2e8f0;
+    --ink:#0f172a;
+    --muted:#64748b;
+    --blue:#2563eb;
+    --bluebg:#eff6ff;
+    --red:#dc2626;
+    --redbg:#fef2f2;
+    --green:#16a34a;
+    --greenbg:#f0fdf4;
+    --amber:#d97706;
+    --ambbg:#fffbeb;
+  }
+  *{box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);margin:0;padding:1rem;line-height:1.55;}
+  h1{font-size:1.35rem;margin:0 0 0.25rem;color:var(--blue);}
+  p.sub{color:var(--muted);font-size:0.95rem;margin:0 0 1.5rem;}
+  .wrap{display:flex;flex-direction:column;gap:1.5rem;max-width:1100px;margin:0 auto;}
+  .row{display:flex;gap:1rem;flex-wrap:wrap;}
+  .col{flex:1;min-width:280px;}
+  .card{border:1px solid var(--border);border-radius:10px;padding:1rem;background:var(--panel);display:flex;flex-direction:column;gap:0.75rem;}
+  .card h3{margin:0 0 0.5rem;font-size:1rem;color:var(--ink);}
+  .tag{display:inline-block;font-size:0.75rem;font-weight:700;padding:0.1rem 0.5rem;border-radius:4px;color:#fff;}
+  .tag.blue{background:var(--blue);}.tag.red{background:var(--red);}.tag.green{background:var(--green);}.tag.amber{background:var(--amber);}
+  .matrix{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:#0b0f19;color:#cbd5e1;padding:1rem;border-radius:8px;overflow-x:auto;font-size:0.85rem;line-height:1.6;}
+  .mat-row{display:flex;gap:0.5rem;}
+  .cell{padding:0.2rem 0.4rem;border:1px solid #1e293b;min-width:42px;text-align:center;background:#161e2e;}
+  .cell.rhs{background:#1e293b;border-left:2px solid var(--blue);}
+  .cell.slack{background:#1e293b;border-left:2px solid var(--green);}
+  .cell.basic{background:#2d3a4e;font-weight:bold;}
+  .cell.nonbasic{background:#232a36;}
+  button{background:var(--blue);color:#fff;border:none;padding:0.5rem 0.9rem;border-radius:6px;font-size:0.9rem;cursor:pointer;font-weight:600;}
+  button:hover{background:#1d4ed8;}
+  button:disabled{opacity:0.5;cursor:not-allowed;background:#c7d2fe;}
+  button.secondary{background:#f1f5f9;color:var(--ink);border:1px solid var(--border);}
+  button.secondary:hover{background:#e2e8f0;}
+  button.danger{background:var(--red);}button.danger:hover{background:#b91c1c;}
+  button.success{background:var(--green);}button.success:hover{background:#15803d;}
+  .hint{font-size:0.85rem;color:var(--muted);margin-top:0.5rem;}
+  .step{margin:0.5rem 0;padding:0.75rem;border-radius:6px;background:#fff;border:1px solid var(--border);font-size:0.9rem;}
+  .step b{color:var(--blue);}
+  .fail{color:var(--red);} .ok{color:var(--green);} .warn{color:var(--amber);}
+  .wrap-code{background:#f1f5f9;padding:0.75rem;border-radius:6px;font-family:ui-monospace,monospace;font-size:0.85rem;overflow-x:auto;white-space:pre-wrap;}
+  .verdict{padding:1rem;border-radius:8px;margin-top:1rem;font-weight:700;font-size:1rem;}
+  .verdict.red{background:var(--redbg);color:var(--red);border:1px solid #fecaca;}
+  .verdict.green{background:var(--greenbg);color:var(--green);border:1px solid #bbf7d0;}
+  .verdict.amber{background:var(--ambbg);color:var(--amber);border:1px solid #fcd34d;}
+  .anim{transition:all 0.4s ease;}
+  .hidden{display:none!important;}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <h1>Why “Invert Ax = b, then check bounds” fails</h1>
+  <p class="sub">A side-by-side comparison on a concrete DPLL(T) example. Your method vs. the actual incremental Simplex tableau.</p>
+
+  <div class="row">
+    <div class="col">
+      <div class="card">
+        <h3><span class="tag blue">YOUR METHOD</span> Matrix Inverse</h3>
+        <p style="font-size:0.9rem;margin:0 0 0.75rem;">Collect every asserted inequality, add slacks, normalize, invert, then plug values into inequalities.</p>
+        <div id="yourMatrix" class="matrix"></div>
+        <div style="display:flex;gap:0.5rem;">
+          <button id="btnInverse" onclick="runInverse()">Attempt Matrix Inverse</button>
+          <button class="secondary" onclick="resetDemo()">Reset</button>
+        </div>
+        <div id="inverseOut" class="step hidden"></div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h3><span class="tag green">SIMPLEX METHOD</span> Tableau + Bounds</h3>
+        <p style="font-size:0.9rem;margin:0 0 0.75rem;">Maintain equalities <b>and</b> bounds. Pick a basis, park non-basics at bounds, pivot when a basic leaves its range.</p>
+        <div id="simpMatrix" class="matrix"></div>
+        <div style="display:flex;gap:0.5rem;">
+          <button id="btnSimp" onclick="runSimplex()">Run Simplex Step</button>
+          <button class="secondary" onclick="addConstraint()">Add Constraint</button>
+          <button class="danger" onclick="makeInfeasible()">Make Infeasible</button>
+        </div>
+        <div id="simpOut" class="step hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col">
+      <div class="card">
+        <h3><span class="tag amber">Example Constraints</span></h3>
+        <div class="wrap-code">Asserted literals (from SAT solver):
+x + y <= 5
+x - y >= 1
+x >= 0, y >= 0</div>
+        <div class="wrap-code" style="margin-top:0.5rem;">Slack form added to tableau:
+Row1:  x + y + s1 = 5,    s1 >= 0
+Row2:  x - y - s2 = 1,    s2 >= 0</div>
+        <p class="hint">Variables: x, y, s1, s2 (4 unknowns). Equations: 2. The matrix is <b>not square</b>.</p>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card fail">
+        <h3><span class="tag red">Where your method breaks</span></h3>
+        <ol style="font-size:0.9rem;padding-left:1.1rem;margin:0;">
+          <li><b>Not square / no inverse.</b> Every inequality adds a slack variable. You almost always have more variables than equations, so <code>det</code> and <code>inverse</code> are undefined.</li>
+          <li><b>Bounds are constraints, not a post-check.</b> Even when you somehow get unique values, bounds rule out most of them. You cannot just “plug in” after the fact; bounds must guide the search.</li>
+          <li><b>No conflict explanation.</b> DPLL(T) must tell the SAT solver <i>which</i> literals caused the conflict. A bare inverse gives no unsat core.</li>
+          <li><b>Not incremental.</b> Recomputing an inverse after every SAT literal is too slow and cannot backtrack cheaply.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Step-by-step: what actually happens</h3>
+    <div id="steps" style="display:flex;flex-direction:column;gap:0.5rem;"></div>
+  </div>
+
+  <div class="card">
+    <h3>The infeasible case your method cannot diagnose cleanly</h3>
+    <div class="wrap-code">Add: x >= 10</div>
+    <p style="font-size:0.9rem;">Now x >= 10 and x + y <= 5 with y >= 0 means x <= 5. Contradiction.</p>
+    <p style="font-size:0.9rem;">Simplex finds this by trying to pivot and discovering every nonbasic is stuck at its bound while a basic is out of range. The offending row + those stuck bounds <b>is</b> the explanation returned to the SAT solver. A matrix inverse gives none of that.</p>
+  </div>
+</div>
+
+<script>
+const stepsEl = document.getElementById('steps');
+let phase = 0;
+
+function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+function renderMatrices(){
+  // Your method matrix (rectangular)
+  const your = document.getElementById('yourMatrix');
+  your.innerHTML = `
+<div style="margin-bottom:0.4rem;font-weight:bold;color:#94a3b8;">Coefficient matrix A (2 equations × 4 variables)</div>
+<div class="matrix">
+  <div class="mat-row"><div class="cell basic">x</div><div class="cell basic">y</div><div class="cell slack">s₁</div><div class="cell slack">s₂</div><div class="cell rhs">= b</div></div>
+  <div class="mat-row"><div class="cell">1</div><div class="cell">1</div><div class="cell slack">1</div><div class="cell slack">0</div><div class="cell rhs">5</div></div>
+  <div class="mat-row"><div class="cell">1</div><div class="cell">-1</div><div class="cell slack">0</div><div class="cell slack">-1</div><div class="cell rhs">1</div></div>
+</div>
+<div style="font-size:0.8rem;color:#94a3b8;margin-top:0.4rem;">Bounds: x≥0, y≥0, s₁≥0, s₂≥0</div>`;
+
+  // Simplex tableau (same info but labeled)
+  const simp = document.getElementById('simpMatrix');
+  simp.innerHTML = `
+<div style="margin-bottom:0.4rem;font-weight:bold;color:#94a3b8;">Tableau rows (B = basic, N = nonbasic)</div>
+<div class="matrix">
+  <div class="mat-row"><div class="cell basic">Basic</div><div class="cell basic">x</div><div class="cell basic">y</div><div class="cell nonbasic">s₁</div><div class="cell nonbasic">s₂</div><div class="cell rhs">Value</div></div>
+  <div class="mat-row"><div class="cell basic">x</div><div class="cell">1</div><div class="cell">0</div><div class="cell nonbasic">0.5</div><div class="cell nonbasic">0.5</div><div class="cell rhs">3</div></div>
+  <div class="mat-row"><div class="cell basic">y</div><div class="cell">0</div><div class="cell">1</div><div class="cell nonbasic">0.5</div><div class="cell nonbasic">-0.5</div><div class="cell rhs">2</div></div>
+</div>
+<div style="font-size:0.8rem;color:#94a3b8;margin-top:0.4rem;">Nonbasics s₁=s₂=0 parked at lower bound. Basics computed: x=3, y=2.</div>`;
+}
+
+function runInverse(){
+  const out = document.getElementById('inverseOut');
+  out.classList.remove('hidden');
+  out.innerHTML = `<b>Result:</b> <span class="fail">Cannot invert.</span><br>
+  Matrix is 2×4 (rows × columns). Determinant and inverse are only defined for square matrices.<br><br>
+  Even if you force it square by dropping columns, you must <i>choose</i> which variables are basic — and that choice depends on bounds, which your method ignores.`;
+}
+
+function runSimplex(){
+  const out = document.getElementById('simpOut');
+  out.classList.remove('hidden');
+  out.innerHTML = `<b>Result:</b> <span class="ok">Feasible.</span><br>
+  Pick basis {x, y}. Nonbasics {s₁, s₂} sit at lower bound 0.<br>
+  Solve the 2×2 basic system → x = 3, y = 2.<br>
+  Check bounds: x≥0 ✓, y≥0 ✓, s₁≥0 ✓, s₂≥0 ✓.<br>
+  <span class="ok">SAT</span> — return model to SAT solver.`;
+}
+
+function addConstraint(){
+  alert('In this demo, adding another inequality would add another slack row and another variable — making the matrix even more rectangular. That is why inversion never stabilizes.');
+}
+
+function makeInfeasible(){
+  const out = document.getElementById('simpOut');
+  out.classList.remove('hidden');
+  out.innerHTML = `<b>Infeasible scenario:</b> add literal x ≥ 10.<br>
+  Tableau still says x = 3 (from current basis). Bound says x ≥ 10.<br>
+  Simplex tries to pivot to raise x, but every nonbasic that could increase x is already at its bound.<br>
+  <span class="fail">Conflict.</span> Explanation = {Row for x, bound x ≥ 10, bounds on stuck nonbasics}. Sent back to SAT solver as an unsat core.`;
+}
+
+function resetDemo(){
+  document.getElementById('inverseOut').classList.add('hidden');
+  document.getElementById('simpOut').classList.add('hidden');
+}
+
+function buildSteps(){
+  stepsEl.innerHTML = '';
+  const steps = [
+    {t:'1', title:'Assert x + y <= 5', body:'Solver creates slack s₁ ≥ 0 and row x + y + s₁ = 5.'},
+    {t:'2', title:'Assert x - y >= 1', body:'Solver creates slack s₂ ≥ 0 and row x - y - s₂ = 1.'},
+    {t:'3', title:'Your method', body:'Tries to build A⁻¹. Fails: 2 equations, 4 unknowns. Not square.'},
+    {t:'4', title:'Simplex method', body:'Chooses basic set {x, y}; nonbasics {s₁, s₂} parked at lower bound 0. Solves for basics: x=3, y=2. Bounds satisfied → SAT.'},
+    {t:'5', title:'Backtrack', body:'SAT solver retracts x - y >= 1. Simplex simply deletes the s₂ row. No matrix recomputation.'}
+  ];
+  steps.forEach(s=>{
+    const d=document.createElement('div');
+    d.className='step';
+    d.innerHTML=`<span style="display:inline-block;width:24px;height:24px;line-height:24px;text-align:center;border-radius:50%;background:var(--blue);color:#fff;font-weight:bold;margin-right:0.6rem;">${s.t}</span>
+      <b>${s.title}</b><br>${s.body}`;
+    stepsEl.appendChild(d);
+  });
+}
+
+renderMatrices();
+buildSteps();
+</script>
+</body>
+</html>

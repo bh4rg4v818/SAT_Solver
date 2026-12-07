@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CDCL(T) — The Complete Guide to Building a State-of-the-Art SMT Solver</title>
+<style>
+  :root{
+    --bg:#f4f6f8; --card:#ffffff; --ink:#17202b; --muted:#5b6675; --line:#e3e8ee;
+    --accent:#1d4ed8; --accent-soft:#eff4ff;
+    --jacm:#b45309; --jacm-bg:#fef3c7; --hb:#6d28d9; --hb-bg:#ede9fe;
+    --smpx:#047857; --smpx-bg:#d1fae5; --z3:#0369a1; --z3-bg:#e0f2fe;
+    --mono:ui-monospace,"SF Mono","Cascadia Code",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{font-family:-apple-system,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
+       background:var(--bg);color:var(--ink);line-height:1.65;font-size:16px}
+  code,pre,.mono{font-family:var(--mono)}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+
+  /* ---------- hero ---------- */
+  .hero{background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 100%);color:#fff;padding:56px 32px 48px}
+  .hero-inner{max-width:1160px;margin:0 auto}
+  .hero h1{font-size:clamp(26px,4vw,40px);line-height:1.2;letter-spacing:-.5px;margin-bottom:14px}
+  .hero p{color:#c7d4ee;max-width:760px;font-size:17px;margin-bottom:20px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.12);color:#e2e8f0;border:1px solid rgba(255,255,255,.2)}
+  .hero-actions{margin-top:22px;display:flex;gap:10px;flex-wrap:wrap}
+  .btn{display:inline-block;padding:9px 16px;border-radius:8px;font-size:14px;font-weight:600;background:#fff;color:#0f172a}
+  .btn:hover{text-decoration:none;opacity:.92}
+  .btn.ghost{background:transparent;color:#dbe6ff;border:1px solid rgba(255,255,255,.4)}
+
+  /* ---------- layout ---------- */
+  .layout{max-width:1160px;margin:0 auto;padding:32px 20px 80px;display:grid;grid-template-columns:240px minmax(0,1fr);gap:36px}
+  @media(max-width:980px){.layout{grid-template-columns:1fr}.sidebar{display:none}}
+  .sidebar{position:sticky;top:20px;align-self:start;max-height:calc(100vh - 40px);overflow:auto;font-size:13.5px}
+  .sidebar .toc-title{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 10px 12px}
+  .sidebar a{display:block;padding:5px 12px;border-radius:7px;color:var(--muted);border-left:2px solid transparent}
+  .sidebar a:hover{background:#eaeef3;text-decoration:none;color:var(--ink)}
+  .sidebar a.active{color:var(--accent);background:var(--accent-soft);border-left-color:var(--accent);font-weight:600}
+  .sidebar a .n{display:inline-block;width:20px;color:#9aa6b5;font-variant-numeric:tabular-nums}
+
+  section{margin-bottom:56px;scroll-margin-top:24px}
+  .kicker{font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
+  h2{font-size:26px;letter-spacing:-.3px;margin-bottom:10px}
+  h3{font-size:18px;margin:26px 0 8px}
+  .lede{color:var(--muted);font-size:16.5px;max-width:800px;margin-bottom:18px}
+  p{margin-bottom:12px;max-width:820px}
+  ul,ol{margin:0 0 14px 22px;max-width:800px}
+  li{margin-bottom:6px}
+  strong{color:#0f172a}
+  code{background:#eef1f5;border:1px solid #e3e8ee;border-radius:5px;padding:1px 5px;font-size:.88em}
+  pre{background:#0f172a;color:#dbe4f0;border-radius:10px;padding:16px 18px;overflow-x:auto;font-size:13.5px;line-height:1.55;margin:14px 0}
+  pre code{background:none;border:none;padding:0;color:inherit}
+
+  /* ---------- components ---------- */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media(max-width:760px){.grid2,.grid3{grid-template-columns:1fr}}
+  .paper-tags{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 12px}
+  .ptag{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px}
+  .ptag.jacm{color:var(--jacm);background:var(--jacm-bg)}
+  .ptag.hb{color:var(--hb);background:var(--hb-bg)}
+  .ptag.smpx{color:var(--smpx);background:var(--smpx-bg)}
+  .ptag.z3{color:var(--z3);background:var(--z3-bg)}
+
+  .callout{border:1px solid;border-radius:12px;padding:14px 18px;margin:16px 0;max-width:840px;font-size:15px}
+  .callout .cl{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;display:block;margin-bottom:4px}
+  .callout.law{background:#ecfdf5;border-color:#a7f3d0;color:#064e3b}.callout.law .cl{color:#059669}
+  .callout.trap{background:#fef2f2;border-color:#fecaca;color:#7f1d1d}.callout.trap .cl{color:#dc2626}
+  .callout.measure{background:#eff6ff;border-color:#bfdbfe;color:#1e3a8a}.callout.measure .cl{color:#2563eb}
+  .callout.assume{background:#fffbeb;border-color:#fde68a;color:#78350f}.callout.assume .cl{color:#d97706}
+
+  .rulebox{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;background:#f8fafc;padding:13px 16px;margin:12px 0;font-family:var(--mono);font-size:13.5px;line-height:1.6}
+  .rulebox .rname{font-family:-apple-system,"Segoe UI",sans-serif;font-weight:700;color:var(--accent);font-size:13px;display:block;margin-bottom:6px}
+  .rulebox .cond{color:var(--muted)}
+  .rules-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:760px){.rules-grid{grid-template-columns:1fr}}
+
+  table{width:100%;border-collapse:collapse;font-size:14.5px;margin:14px 0;background:#fff;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+  th{background:#f1f5f9;text-align:left;padding:10px 14px;font-size:12.5px;letter-spacing:.04em;text-transform:uppercase;color:#475569;border-bottom:1px solid var(--line)}
+  td{padding:10px 14px;border-bottom:1px solid #eef2f6;vertical-align:top}
+  tr:last-child td{border-bottom:none}
+
+  .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:16px 0}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;text-align:center}
+  .stat .v{font-size:30px;font-weight:800;color:var(--accent);letter-spacing:-1px}
+  .stat .k{font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.45}
+
+  .fig{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;margin:18px 0}
+  .fig svg{display:block;width:100%;height:auto}
+  .fig figcaption,.fig .cap{font-size:13px;color:var(--muted);margin-top:10px;text-align:center}
+  svg text{font-family:-apple-system,"Segoe UI",sans-serif}
+  svg .mono-t{font-family:var(--mono)}
+
+  .timeline{list-style:none;margin:18px 0 0;padding:0 0 0 26px;border-left:2px solid #dbe3ec}
+  .timeline li{position:relative;padding:0 0 22px 18px;margin:0}
+  .timeline li::before{content:"";position:absolute;left:-33px;top:5px;width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid var(--accent)}
+  .timeline .tl-t{font-weight:700;font-size:15.5px}
+  .timeline .tl-d{color:var(--muted);font-size:14px;margin-top:2px;max-width:760px}
+  .timeline .tags{margin:4px 0 2px}
+
+  .check{list-style:none;margin-left:0}
+  .check li{padding-left:30px;position:relative;margin-bottom:9px}
+  .check li::before{content:"";position:absolute;left:0;top:4px;width:15px;height:15px;border:2px solid var(--accent);border-radius:4px;background:#fff}
+
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:760px){.split{grid-template-columns:1fr}}
+  .warn-strip{background:#0f172a;color:#fde68a;border-radius:12px;padding:14px 18px;font-size:14.5px;margin:16px 0}
+  footer{border-top:1px solid var(--line);padding:28px 32px;color:var(--muted);font-size:13.5px;text-align:center}
+  .kbd{font-family:var(--mono);font-size:.85em;border:1px solid #cbd5e1;border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:#fff}
+  .pill{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:999px;background:#eef2f7;color:#475569;margin-right:6px}
+</style>
+</head>
+<body>
+
+<!-- ================= HERO ================= -->
+<div class="hero">
+  <div class="hero-inner">
+    <h1>CDCL(T) — Building a State-of-the-Art SMT Solver</h1>
+    <p>The complete, implementation-ready reference: the transition system, the engine–solver
+       contract, theory-solver designs (difference logic, EUF, Simplex), combination methods,
+       preprocessing, and the measured performance laws — extracted from the four source papers.</p>
+    <div class="chips">
+      <span class="chip">JACM 2006 · Nieuwenhuis–Oliveras–Tinelli</span>
+      <span class="chip">Handbook of Satisfiability 2021 · Barrett et al.</span>
+      <span class="chip">CAV 2006 · Dutertre–de Moura</span>
+      <span class="chip">TACAS 2008 · de Moura–Bjørner (Z3)</span>
+    </div>
+    <div class="hero-actions">
+      <a class="btn" href="cdclt-playbook.html">Open the Experiment Playbook →</a>
+      <a class="btn ghost" href="index.html">← Docs home</a>
+    </div>
+  </div>
+</div>
+
+<div class="layout">
+
+<!-- ================= SIDEBAR ================= -->
+<nav class="sidebar">
+  <p class="toc-title">Contents</p>
+  <a href="#s1"><span class="n">1</span> The big picture</a>
+  <a href="#s2"><span class="n">2</span> Abstract DPLL rules</a>
+  <a href="#s3"><span class="n">3</span> The DPLL(T) architecture</a>
+  <a href="#s4"><span class="n">4</span> Conflict analysis &amp; lemmas</a>
+  <a href="#s5"><span class="n">5</span> Theory solver designs</a>
+  <a href="#s6"><span class="n">6</span> Theory combination</a>
+  <a href="#s7"><span class="n">7</span> Preprocessing</a>
+  <a href="#s8"><span class="n">8</span> CDCL engine checklist</a>
+  <a href="#s9"><span class="n">9</span> Quantifiers</a>
+  <a href="#s10"><span class="n">10</span> Correctness traps</a>
+  <a href="#s11"><span class="n">11</span> Performance laws</a>
+  <a href="#s12"><span class="n">12</span> Evaluation methodology</a>
+  <a href="#s13"><span class="n">13</span> Paper section map</a>
+  <a href="#s14"><span class="n">14</span> Build order</a>
+</nav>
+
+<!-- ================= CONTENT ================= -->
+<main>
+
+<!-- ============ 1. BIG PICTURE ============ -->
+<section id="s1">
+  <p class="kicker">Section 1</p>
+  <h2>The big picture</h2>
+  <p class="lede">SMT = SAT + a background theory. The winning architecture lazily consults a
+     theory solver from inside a CDCL SAT engine — and pushes every hard case split back into the engine.</p>
+
+  <div class="paper-tags"><span class="ptag hb">HB21 §33.1</span><span class="ptag jacm">JACM06 §6.3</span></div>
+
+  <p><strong>The SMT problem:</strong> decide satisfiability of a first-order formula <em>with respect to a
+  background theory T</em> — the interpretation of some symbols (<code>&lt;</code>, <code>+</code>, <code>=</code>,
+  array <code>read</code>/<code>write</code>, bit-vector ops…) is fixed. Axiomatizing T and handing it to a
+  first-order prover fails badly; the field's defining move is to translate the problem to SAT, implicitly
+  or explicitly. Most applications need <strong>quantifier-free</strong> formulas, and for many theories
+  (difference logic, EUF, LRA…) specialized procedures are true <em>decision procedures</em>.</p>
+
+  <div class="split">
+    <div class="card">
+      <h3 style="margin-top:0;color:#9f1239">Eager — translate everything to SAT up front</h3>
+      <p style="font-size:14.5px">Bit-blasting, small-domain encodings, adding <em>all</em> congruence /
+      transitivity axioms before search. Survives only in niches: bit-vectors (Z3 bit-blasts all BV ops
+      except equality), small-domain equality/difference encodings.</p>
+      <div class="callout measure" style="margin-bottom:0"><span class="cl">Measured</span>
+      UCLID (eager) lost to lazy DPLL(T) by <strong>100–1000×</strong> on pipelined-processor verification
+      (9-stage: &gt;3600 s vs 23 s).</div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;color:#065f46">Lazy / CDCL(T) — the winner</h3>
+      <p style="font-size:14.5px">Treat atoms as propositional variables, run a CDCL engine, and lazily
+      consult a <strong>theory solver</strong> that only ever decides <em>conjunctions of ground literals</em>.
+      Modular: one engine, pluggable solvers — Barcelogic won <strong>all 4</strong> SMT-COMP'05 divisions
+      it entered with one engine.</p>
+    </div>
+  </div>
+
+  <div class="callout law"><span class="cl">The design split — memorize this</span>
+    <strong>Correctness lives in the engine; power lives in the theory solver.</strong>
+    The engine must be correct for <em>any</em> Solver<sub>T</sub> that is merely sound and honors a small
+    API contract. The solver may be incomplete, lazy, heuristic — the engine absorbs it.</div>
+
+  <div class="fig">
+    <svg viewBox="0 0 780 330" role="img" aria-label="CDCL(T) architecture">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+        </marker>
+        <marker id="arrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#1d4ed8"/>
+        </marker>
+      </defs>
+      <!-- engine box -->
+      <rect x="20" y="60" width="215" height="150" rx="14" fill="#eff4ff" stroke="#1d4ed8" stroke-width="1.6"/>
+      <text x="127" y="90" text-anchor="middle" font-size="15" font-weight="700" fill="#1e3a8a">CDCL(X) ENGINE</text>
+      <text x="127" y="118" text-anchor="middle" font-size="11.5" fill="#334155">Decide · 2-watched BCP</text>
+      <text x="127" y="136" text-anchor="middle" font-size="11.5" fill="#334155">1UIP learning · backjumping</text>
+      <text x="127" y="154" text-anchor="middle" font-size="11.5" fill="#334155">VSIDS · phase saving</text>
+      <text x="127" y="172" text-anchor="middle" font-size="11.5" fill="#334155">restarts (increasing)</text>
+      <text x="127" y="196" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1d4ed8">owns all case splits</text>
+      <!-- solver box -->
+      <rect x="545" y="60" width="215" height="150" rx="14" fill="#ecfdf5" stroke="#059669" stroke-width="1.6"/>
+      <text x="652" y="90" text-anchor="middle" font-size="15" font-weight="700" fill="#065f46">SOLVER_T</text>
+      <text x="652" y="118" text-anchor="middle" font-size="11.5" fill="#334155">decides conjunctions of</text>
+      <text x="652" y="136" text-anchor="middle" font-size="11.5" fill="#334155">ground T-literals only</text>
+      <text x="652" y="163" text-anchor="middle" font-size="11.5" fill="#334155">Assert · Check · Backtrack</text>
+      <text x="652" y="181" text-anchor="middle" font-size="11.5" fill="#334155">Propagate · Explain</text>
+      <text x="652" y="199" text-anchor="middle" font-size="11" font-style="italic" fill="#047857">sound; laziness allowed</text>
+      <!-- lanes -->
+      <line x1="237" y1="95" x2="543" y2="95" stroke="#334155" stroke-width="1.6" marker-end="url(#arr)"/>
+      <text x="390" y="88" text-anchor="middle" class="mono-t" font-size="11.5" fill="#0f172a">set-true(l) · undo(n literals)</text>
+      <line x1="543" y1="125" x2="237" y2="125" stroke="#334155" stroke-width="1.6" marker-end="url(#arr)"/>
+      <text x="390" y="118" text-anchor="middle" class="mono-t" font-size="11.5" fill="#0f172a">ok  |  unsat(Γ)   Γ ⊆ asserted atoms</text>
+      <line x1="237" y1="158" x2="543" y2="158" stroke="#334155" stroke-width="1.6" marker-end="url(#arr)"/>
+      <text x="390" y="151" text-anchor="middle" class="mono-t" font-size="11.5" fill="#0f172a">request T-consequences of M</text>
+      <line x1="543" y1="188" x2="237" y2="188" stroke="#334155" stroke-width="1.6" marker-end="url(#arr)"/>
+      <text x="390" y="181" text-anchor="middle" class="mono-t" font-size="11.5" fill="#0f172a">propagated literals + explanations</text>
+      <!-- lemma arc -->
+      <path d="M 652 212 C 652 292 127 292 127 214" fill="none" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrB)" stroke-dasharray="6 4"/>
+      <text x="390" y="296" text-anchor="middle" class="mono-t" font-size="12" fill="#1d4ed8">theory lemmas ¬l₁∨…∨¬lₙ  →  clause database (small subsets only!)</text>
+      <text x="390" y="318" text-anchor="middle" font-size="11.5" fill="#5b6675">One pipe, fixed contract — swap Solver_T per theory, engine never changes</text>
+    </svg>
+    <div class="cap">The DPLL(T) architecture: a modern CDCL engine talks to a pluggable theory solver through one small API.</div>
+  </div>
+</section>
+
+<!-- ============ 2. RULES ============ -->
+<section id="s2">
+  <p class="kicker">Section 2</p>
+  <h2>The formal core — Abstract DPLL</h2>
+  <p class="lede">Everything modern is a transition system over states <code>M || F</code>:
+     M is the partial assignment (a sequence of ground literals; decisions marked), F the clause set.
+     Entailment <code>⊨</code> is propositional; <code>⊨_T</code> is modulo the theory.</p>
+  <div class="paper-tags"><span class="ptag jacm">JACM06 §2–§3.4</span></div>
+
+  <h3>Classical DPLL (for context)</h3>
+  <div class="rules-grid">
+    <div class="rulebox"><span class="rname">UnitPropagate</span>
+      M || F, C ∨ l&nbsp; ⟹ &nbsp;M l || F, C ∨ l<br><span class="cond">if M ⊨ ¬C and l undefined in M</span></div>
+    <div class="rulebox"><span class="rname">Decide</span>
+      M || F&nbsp; ⟹ &nbsp;M l<sup>d</sup> || F<br><span class="cond">if l or ¬l occurs in F or M; l undefined</span></div>
+    <div class="rulebox"><span class="rname">Fail</span>
+      M || F, C&nbsp; ⟹ &nbsp;FailState<br><span class="cond">if M ⊨ ¬C and M has no decision literals</span></div>
+    <div class="rulebox"><span class="rname">Backtrack</span>
+      M l<sup>d</sup> N || F, C&nbsp; ⟹ &nbsp;M ¬l || F, C<br><span class="cond">if M l<sup>d</sup> N ⊨ ¬C; N has no decisions</span></div>
+  </div>
+  <p style="font-size:14.5px;color:var(--muted)">Pure-literal rule exists but is preprocessing-only in modern systems.</p>
+
+  <h3>Basic DPLL — adds Backjump</h3>
+  <div class="rulebox"><span class="rname">Backjump — the workhorse</span>
+    M l<sup>d</sup> N || F, C&nbsp; ⟹ &nbsp;M l′ || F, C<br><span class="cond">if M l<sup>d</sup> N ⊨ ¬C and some clause <strong>C′ ∨ l′</strong> exists with:<br>
+    &nbsp;&nbsp;F, C ⊨ C′ ∨ l′ &nbsp;∧&nbsp; M ⊨ ¬C′ &nbsp;∧&nbsp; l′ undefined in M &nbsp;∧&nbsp; l′ or ¬l′ occurs in F or in M l<sup>d</sup> N</span></div>
+  <p><code>C′ ∨ l′</code> is the <strong>backjump clause</strong>. A backjump clause can <em>always</em> be found.</p>
+
+  <div class="callout law"><span class="cl">How to build the backjump clause (1UIP)</span>
+  From the conflicting clause, walk the implication graph <strong>backwards in reverse chronological
+  order</strong> of assignments, resolving away literals of the current decision level, until exactly
+  <strong>one</strong> literal of that level remains. Each propagated literal must remember its antecedent
+  (clause or theory explanation) at propagation time.</div>
+
+  <h3>The theory-level rules (Definition 3.2 / 3.3)</h3>
+  <div class="rules-grid">
+    <div class="rulebox"><span class="rname">T-Learn</span>
+      M || F ⟹ M || F, C<br><span class="cond">if each atom of C occurs in F <strong>or M</strong>, and F ⊨_T C</span></div>
+    <div class="rulebox"><span class="rname">T-Forget</span>
+      M || F, C ⟹ M || F<br><span class="cond">if F ⊨_T C (never remove input clauses)</span></div>
+    <div class="rulebox"><span class="rname">T-Backjump</span>
+      M l<sup>d</sup> N || F, C ⟹ M l′ || F, C<br><span class="cond">same shape as Backjump but F, C ⊨_T C′ ∨ l′</span></div>
+    <div class="rulebox"><span class="rname">TheoryPropagate</span>
+      M || F ⟹ M l || F<br><span class="cond">if M ⊨_T l, l or ¬l occurs in F, l undefined in M</span></div>
+  </div>
+
+  <div class="grid2">
+    <div class="callout law" style="margin:0"><span class="cl">Correctness theorem (in words)</span>
+    If search reaches a state final w.r.t. Decide, Fail, UnitPropagate, TheoryPropagate, T-Backjump,
+    and M is T-consistent → M is a T-model of F. FailState is reached iff F is T-unsatisfiable.</div>
+    <div class="callout assume" style="margin:0"><span class="cl">Restart requirements</span>
+    Restarts must have <strong>increasing periodicity</strong>, and derivations must avoid infinite
+    Learn/Forget-only subderivations — otherwise completeness breaks.</div>
+  </div>
+</section>
+
+<!-- ============ 3. ARCHITECTURE / API ============ -->
+<section id="s3">
+  <p class="kicker">Section 3</p>
+  <h2>The DPLL(T) architecture &amp; the Solver<sub>T</sub> contract</h2>
+  <p class="lede">Three pieces: the CDCL(X) engine, Solver<sub>T</sub> (which only decides conjunctions of
+     ground T-literals), and one pipe between them. The API below is the reference contract — get this
+     exactly right and every theory plugs in.</p>
+  <div class="paper-tags"><span class="ptag jacm">JACM06 §4.1</span><span class="ptag smpx">SMPX06 §2.1</span></div>
+
+  <table>
+    <tr><th style="width:130px">Operation</th><th>Contract</th></tr>
+    <tr><td><code>Assert(γ)</code></td>
+        <td>Add atom γ. Return <code>ok</code> or <code>unsat(Γ)</code>, Γ ⊆ asserted atoms.
+            <strong>Sound but not required complete</strong> — may return ok on an inconsistent set. Keep it cheap.</td></tr>
+    <tr><td><code>Check()</code></td>
+        <td>Return <code>ok</code> (creates a <strong>checkpoint</strong>) or <code>unsat(Γ)</code>.
+            <strong>Must be sound AND complete.</strong> Expensive is acceptable here.</td></tr>
+    <tr><td><code>Backtrack()</code></td>
+        <td>Restore the top checkpoint's state. Must be <strong>cheap</strong>. Post-state must be logically
+            equivalent to the checkpoint state, not identical.</td></tr>
+    <tr><td><code>Propagate()</code></td>
+        <td>Return pairs <code>(Γᵢ, γᵢ)</code>: γᵢ unasserted, Γᵢ ⊆ asserted atoms, Γᵢ ⊨ γᵢ.
+            Sound, <strong>need not be exhaustive</strong>.</td></tr>
+    <tr><td><code>Explain(l)</code></td>
+        <td>For a propagated literal: a <strong>small</strong> subset Γ with Γ ⊨_T l (see §4).</td></tr>
+  </table>
+
+  <div class="grid2">
+    <div class="callout law" style="margin:0"><span class="cl">Batch mode</span>
+    Many <code>Assert</code>s + one <code>Check</code> per round is the intended use — that is why Assert
+    may stay cheap and incomplete.</div>
+    <div class="callout law" style="margin:0"><span class="cl">The incrementality law</span>
+    Processing one new literal must, on average, beat re-processing all previous literals from scratch.
+    Every data structure you build serves this.</div>
+  </div>
+
+  <h3>Two engine strategies</h3>
+  <div class="split">
+    <div class="card">
+      <h3 style="margin-top:0;font-size:16px">Strategy 1 — exhaustive propagation <span class="pill">difference logic</span></h3>
+      <ul style="font-size:14.5px;margin-bottom:0">
+        <li>The moment a literal enters M, return <strong>all</strong> entailed input literals.</li>
+        <li><strong>M is never T-inconsistent</strong> — solver exploits that invariant; engine never asks for consistency.</li>
+        <li>Priority: TheoryPropagate &gt; UnitPropagate &gt; Decide.</li>
+        <li>Never learn pure theory lemmas in this mode (useless here).</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;font-size:16px">Strategy 2 — non-exhaustive <span class="pill">EUF &amp; general</span></h3>
+      <ul style="font-size:14.5px;margin-bottom:0">
+        <li>Solver may return only <em>some</em> consequences; M <strong>can</strong> become T-inconsistent.</li>
+        <li>Ask for consequences &amp; consistency only when no other Basic rule but Decide applies (lazier).</li>
+        <li>On inconsistency: the lemma ¬l₁∨…∨¬lₙ is treated as a conflicting clause → T-Backjump/Fail.</li>
+        <li>Two forget policies allowed (Boolean lemmas vs theory lemmas).</li>
+      </ul>
+    </div>
+  </div>
+  <p style="margin-top:12px;font-size:14.5px;color:var(--muted)">Choosing between them is workload-dependent →
+  the adaptive dial in §4.3 and the playbook's <code>exp/12-tprop-dial</code>.</p>
+</section>
+
+<!-- ============ 4. CONFLICT ANALYSIS ============ -->
+<section id="s4">
+  <p class="kicker">Section 4</p>
+  <h2>Theory lemmas, explanations &amp; conflict analysis</h2>
+  <p class="lede">The subtlest part of CDCL(T). Explanations of theory-propagated literals feed the
+     implication graph — one ordering rule keeps conflict analysis complete.</p>
+  <div class="paper-tags"><span class="ptag jacm">JACM06 §5</span><span class="ptag hb">HB21 §33.4.3.5</span></div>
+
+  <h3>4.1 · Theory lemma engineering</h3>
+  <ul>
+    <li>Never emit "the negation of M" — thousands of literals, useless. Emit the <strong>small inconsistent
+        subset</strong>: e.g. <code>b=c, f(b)=c, g(f(c))=a, a≠g(b)</code> → the 4-literal clause only.</li>
+    <li>Small theory lemmas prune best; keeping them across backtracks is optional for completeness but pays.</li>
+    <li>You may learn <strong>both</strong> the pure theory clause <code>¬η</code> and the mixed
+        Boolean+theory clause <code>¬η′</code> (continue 1UIP resolution using T-deduction clauses as antecedents).</li>
+  </ul>
+
+  <h3>4.2 · Explanations: eager vs lazy — the 250:1 measurement</h3>
+  <div class="callout measure"><span class="cl">Measured [JACM06 §5.1]</span>
+    Across all SMT-LIB EUF/RDL/IDL/UFIDL formulas: theory propagations outnumber resolution steps that
+    need explanations by <strong>≈ 250 : 1</strong> on average (range 20–1500). Eager explanation generation
+    wastes ~99.6% of its work — in solver time <em>and</em> clause-DB maintenance.</div>
+  <p><strong>The winner:</strong> compute each explanation <em>only when conflict analysis asks</em>. Store just
+  enough to reconstruct it later; optionally keep the lemma as a <em>passive</em> clause (not watched) so a
+  repeated propagation can later be replaced by plain unit propagation.</p>
+
+  <div class="fig">
+    <svg viewBox="0 0 780 330" role="img" aria-label="Implication graph with theory propagation">
+      <defs>
+        <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+        <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+      </defs>
+      <!-- panel A -->
+      <text x="200" y="22" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">Valid explanation structure</text>
+      <g font-size="12" class="mono-t">
+        <rect x="55" y="45" width="130" height="34" rx="17" fill="#eff4ff" stroke="#1d4ed8"/>
+        <text x="120" y="66" text-anchor="middle">h(a) ≠ h(c)</text>
+        <rect x="225" y="45" width="80" height="34" rx="17" fill="#f1f5f9" stroke="#94a3b8"/>
+        <text x="265" y="66" text-anchor="middle">c = b</text>
+        <rect x="165" y="140" width="90" height="34" rx="17" fill="#fef3c7" stroke="#d97706"/>
+        <text x="210" y="161" text-anchor="middle">a ≠ b</text>
+        <rect x="330" y="105" width="130" height="34" rx="17" fill="#f1f5f9" stroke="#94a3b8"/>
+        <text x="395" y="126" text-anchor="middle">g(a) ≠ g(b)</text>
+        <rect x="330" y="200" width="70" height="34" rx="17" fill="#f1f5f9" stroke="#94a3b8"/>
+        <text x="365" y="221" text-anchor="middle">p</text>
+      </g>
+      <!-- edges -->
+      <line x1="165" y1="70" x2="192" y2="138" stroke="#334155" stroke-width="1.5" marker-end="url(#a2)"/>
+      <line x1="240" y1="75" x2="222" y2="138" stroke="#334155" stroke-width="1.5" marker-end="url(#a2)"/>
+      <line x1="253" y1="160" x2="328" y2="128" stroke="#334155" stroke-width="1.5" marker-end="url(#a2)"/>
+      <line x1="172" y1="78" x2="330" y2="205" stroke="#334155" stroke-width="1.5" marker-end="url(#a2)"/>
+      <text x="296" y="176" font-size="10.5" fill="#5b6675">unit-prop (cl.1)</text>
+      <text x="212" y="118" font-size="10.5" fill="#b45309" font-weight="700">T-prop ×2</text>
+      <!-- conflict -->
+      <rect x="475" y="98" width="290" height="140" rx="12" fill="#fef2f2" stroke="#fca5a5" stroke-dasharray="5 4"/>
+      <text x="620" y="126" text-anchor="middle" font-size="12" font-weight="700" fill="#991b1b">conflict: clause (3)</text>
+      <text x="620" y="146" text-anchor="middle" class="mono-t" font-size="12" fill="#7f1d1d">g(a)=g(b) ∨ ¬p</text>
+      <text x="620" y="170" text-anchor="middle" font-size="11.5" fill="#7f1d1d">both literals falsified</text>
+      <text x="620" y="196" text-anchor="middle" class="mono-t" font-size="11.5" fill="#1d4ed8">cut → backjump clause</text>
+      <text x="620" y="214" text-anchor="middle" class="mono-t" font-size="11.5" fill="#1d4ed8">h(a)=h(c) ∨ c≠b</text>
+      <line x1="462" y1="122" x2="473" y2="140" stroke="#dc2626" stroke-width="1.4" marker-end="url(#a3)"/>
+      <line x1="402" y1="222" x2="473" y2="205" stroke="#dc2626" stroke-width="1.4" marker-end="url(#a3)"/>
+      <!-- panel B -->
+      <text x="620" y="22" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a" transform="translate(-420,0)">Too-new explanation ⇒ cycle</text>
+      <rect x="55" y="255" width="90" height="34" rx="17" fill="#fef3c7" stroke="#d97706"/>
+      <text x="100" y="276" text-anchor="middle" class="mono-t" font-size="12">a ≠ b</text>
+      <rect x="255" y="255" width="120" height="34" rx="17" fill="#f1f5f9" stroke="#94a3b8"/>
+      <text x="315" y="276" text-anchor="middle" class="mono-t" font-size="12">g(a) ≠ g(b)</text>
+      <line x1="147" y1="266" x2="253" y2="266" stroke="#334155" stroke-width="1.5" marker-end="url(#a2)"/>
+      <line x1="253" y1="282" x2="147" y2="282" stroke="#dc2626" stroke-width="1.8" marker-end="url(#a3)"/>
+      <text x="200" y="312" text-anchor="middle" font-size="11" fill="#dc2626" font-weight="700">"explanation" assigned AFTER the literal → resolution loops forever</text>
+    </svg>
+    <div class="cap">Left: the classic EUF example — T-propagated <code>a ≠ b</code> (double role), unit propagations, and the cut producing the backjump clause.
+    Right: the one ordering rule that keeps analysis complete.</div>
+  </div>
+
+  <div class="callout trap"><span class="cl">The one correctness rule</span>
+    In state <code>M l N</code>, the explanation of <code>l</code> may only contain literals from
+    <code>M</code> (strictly <strong>older</strong> than l). Too-new explanations create cycles → infinite
+    resolution. <strong>Too-old explanations are harmless</strong> — resolution still terminates and still
+    yields a clause with exactly one literal of the current level (Theorem 5.2; no UIP in the graph is fine).</div>
+
+  <div class="callout law"><span class="cl">Implementation trick (reusable)</span>
+    Stamp every added edge/atom with an <strong>insertion number m</strong>; stamp each propagated literal with
+    the m that entailed it. When explaining later, search only through structures with insertion number ≤ m.
+    This simultaneously enforces "older than" and speeds up the search.</div>
+
+  <h3>4.3 · How eagerly to propagate — the spectrum</h3>
+  <ol>
+    <li><strong>No propagation</strong>, check only at leaves — the naive lazy loop. Poor.</li>
+    <li><strong>Early pruning</strong> — periodic incremental consistency checks during assignment growth.</li>
+    <li><strong>Heuristic / incomplete propagation</strong> — arithmetic: no pivoting; EUF: only positive equalities. <em>Often the sweet spot.</em></li>
+    <li><strong>Exhaustive propagation</strong> — only when cheap per theory (difference logic).</li>
+  </ol>
+  <div class="callout law"><span class="cl">The adaptive dial [JACM06 §6.2]</span>
+    Propagation overhead is almost always repaid by search-space reduction — <strong>except</strong> when the
+    theory plays a minor role. Compute the <strong>percentage of conflicts caused by theory propagations</strong>;
+    if very low, switch propagation off or make it lazier, on the fly.</div>
+</section>
+
+<!-- ============ 5. THEORY SOLVERS ============ -->
+<section id="s5">
+  <p class="kicker">Section 5</p>
+  <h2>Theory solver designs</h2>
+  <p class="lede">Three designs to implement in order: the difference-logic graph solver, congruence
+     closure for EUF, and the fixed-tableau Simplex for arithmetic — the design Yices and Z3 adopted.</p>
+
+  <!-- 5.1 DL -->
+  <h3>5.1 · Difference logic (IDL / RDL) — the graph solver <span class="ptag jacm">JACM06 §4.3</span></h3>
+  <p>Reduce every atom to <code>a ≤ b + k</code> (negations, equalities, <code>&lt;</code> folded in; over
+  integers <code>a &lt; b + k ≡ a ≤ b + (k−1)</code>). A conjunction is satisfiable iff the weighted graph
+  (edge <code>a —k→ b</code>) has <strong>no negative-weight cycle</strong>.</p>
+
+  <div class="fig">
+    <svg viewBox="0 0 780 250" role="img" aria-label="Difference logic graph">
+      <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+        <marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker></defs>
+      <g class="mono-t" font-size="13">
+        <circle cx="180" cy="70" r="26" fill="#eff4ff" stroke="#1d4ed8" stroke-width="1.6"/><text x="180" y="75" text-anchor="middle">a</text>
+        <circle cx="360" cy="60" r="26" fill="#eff4ff" stroke="#1d4ed8" stroke-width="1.6"/><text x="360" y="65" text-anchor="middle">b</text>
+        <circle cx="500" cy="110" r="26" fill="#eff4ff" stroke="#1d4ed8" stroke-width="1.6"/><text x="500" y="115" text-anchor="middle">c</text>
+        <circle cx="330" cy="170" r="26" fill="#eff4ff" stroke="#1d4ed8" stroke-width="1.6"/><text x="330" y="175" text-anchor="middle">d</text>
+      </g>
+      <line x1="206" y1="62" x2="332" y2="58" stroke="#334155" stroke-width="1.6" marker-end="url(#a4)"/>
+      <text x="270" y="50" text-anchor="middle" class="mono-t" font-size="12">a ≤ b + 2</text>
+      <line x1="382" y1="72" x2="479" y2="98" stroke="#334155" stroke-width="1.6" marker-end="url(#a4)"/>
+      <text x="440" y="72" text-anchor="middle" class="mono-t" font-size="12">b ≤ c + 3</text>
+      <line x1="488" y1="134" x2="357" y2="163" stroke="#dc2626" stroke-width="1.8" marker-end="url(#a5)"/>
+      <text x="432" y="165" text-anchor="middle" class="mono-t" font-size="12" fill="#dc2626" font-weight="700">c ≤ a + (−6)</text>
+      <line x1="322" y1="146" x2="196" y2="88" stroke="#334155" stroke-width="1.6" marker-end="url(#a4)"/>
+      <text x="222" y="132" text-anchor="middle" class="mono-t" font-size="12">d ≤ a + 0</text>
+      <path d="M 206 84 A 120 90 0 0 1 357 168" fill="none" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="4 4" opacity=".55"/>
+      <rect x="570" y="40" width="190" height="150" rx="12" fill="#f8fafc" stroke="#e3e8ee"/>
+      <text x="665" y="66" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">cycle weight</text>
+      <text x="665" y="90" text-anchor="middle" class="mono-t" font-size="13">2 + 3 + (−6) = −1</text>
+      <text x="665" y="116" text-anchor="middle" font-size="12" fill="#dc2626" font-weight="700">negative ⇒ UNSAT</text>
+      <text x="665" y="142" text-anchor="middle" font-size="11.5" fill="#5b6675">no negative cycle ⇒ SAT;</text>
+      <text x="665" y="158" text-anchor="middle" font-size="11.5" fill="#5b6675">theory (ℤ/ℚ/ℝ) is irrelevant</text>
+      <text x="665" y="178" text-anchor="middle" font-size="11.5" fill="#5b6675">once atoms are in this form</text>
+      <text x="390" y="230" text-anchor="middle" font-size="12" fill="#5b6675">Propagation: after adding a —2→ b, SSSP from a (forward) and into b (backward) finds all entailed input literals — cost O(N·M) + O(L), far better than the O(N²) Cartesian check.</text>
+    </svg>
+    <div class="cap">Difference logic as a weighted graph: refutation = finding a negative cycle; propagation = shortest-path consequence search.</div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3 style="margin-top:0;font-size:15.5px">Key design points</h3>
+      <ul style="font-size:14px;margin-bottom:0">
+        <li><strong>Canonical form at setup:</strong> orient atoms canonically (smaller constant left) so
+            <code>b ≤ a − 3</code> is detected as the <em>negation</em> of <code>a ≤ b + 2</code> → one variable
+            + its negation. Kills trivially-unsatisfiable assignments.</li>
+        <li><strong>Per-constant bookkeeping:</strong> count + list of input literals per constant.</li>
+        <li><strong>Explanations:</strong> insertion-number stamps; DFS for a path of length ≤ k using only
+            edges ≤ m (prevents too-new explanations).</li>
+        <li><strong>Backtrack:</strong> trail stack of edges + consequences. "Naive is measured best."</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;font-size:15.5px">EUF — congruence closure <span class="ptag jacm">JACM06 §4.4</span></h3>
+      <ul style="font-size:14px;margin-bottom:0">
+        <li>Atoms: ground equalities; T = refl/sym/trans of <code>=</code> + congruence.</li>
+        <li><strong>Positive</strong> equalities propagate cheaply via incremental, backtrackable congruence closure.</li>
+        <li><strong>Negative</strong> (disequality) propagation is expensive — use Strategy 2 (don't).</li>
+        <li>Efficient explanation retrieval inside congruence closure is <em>non-trivial</em> — treat as a
+            first-class requirement (it becomes the E-graph hub in Z3).</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 5.3 SIMPLEX -->
+  <h3 style="margin-top:34px">5.2 · Linear arithmetic — the fixed-tableau Simplex <span class="ptag smpx">SMPX06</span></h3>
+  <p class="lede" style="font-size:15px">The design Yices and Z3 adopted. Its superpower: the tableau
+     <em>never changes</em> — asserting an atom only tightens a bound, and backtracking restores bounds from a stack.</p>
+
+  <div class="fig">
+    <svg viewBox="0 0 780 235" role="img" aria-label="Simplex preprocessing">
+      <defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker></defs>
+      <rect x="20" y="55" width="200" height="120" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+      <text x="120" y="80" text-anchor="middle" font-size="13" font-weight="700">input Φ</text>
+      <text x="120" y="106" text-anchor="middle" class="mono-t" font-size="12.5">x+y ≤ 2</text>
+      <text x="120" y="126" text-anchor="middle" class="mono-t" font-size="12.5">x+2y−z &gt; 4</text>
+      <text x="120" y="146" text-anchor="middle" class="mono-t" font-size="12.5">x ≥ 0 …</text>
+      <line x1="222" y1="115" x2="288" y2="115" stroke="#334155" stroke-width="1.6" marker-end="url(#a6)"/>
+      <text x="255" y="103" text-anchor="middle" font-size="10.5" fill="#5b6675">slack per term</text>
+      <text x="255" y="134" text-anchor="middle" class="mono-t" font-size="11">s₁ := x+y</text>
+      <rect x="292" y="40" width="225" height="150" rx="12" fill="#ecfdf5" stroke="#059669"/>
+      <text x="404" y="66" text-anchor="middle" font-size="13" font-weight="700" fill="#065f46">Φ_A :  A·x = 0   (FIXED)</text>
+      <text x="404" y="94" text-anchor="middle" class="mono-t" font-size="12.5">s₁ = x + y</text>
+      <text x="404" y="114" text-anchor="middle" class="mono-t" font-size="12.5">s₂ = x + 2y − z</text>
+      <text x="404" y="144" text-anchor="middle" font-size="11" fill="#047857">matrix A never changes</text>
+      <text x="404" y="162" text-anchor="middle" font-size="11" fill="#047857">⇒ backtrack = restore bounds</text>
+      <rect x="545" y="40" width="215" height="150" rx="12" fill="#eff4ff" stroke="#1d4ed8"/>
+      <text x="652" y="66" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">Φ′ : elementary atoms</text>
+      <text x="652" y="94" text-anchor="middle" class="mono-t" font-size="12.5">x ≥ 0</text>
+      <text x="652" y="114" text-anchor="middle" class="mono-t" font-size="12.5">s₁ ≤ 2</text>
+      <text x="652" y="134" text-anchor="middle" class="mono-t" font-size="12.5">s₂ &gt; 4   (in ℚ_δ)</text>
+      <text x="652" y="162" text-anchor="middle" font-size="11" fill="#1d4ed8">asserting = tightening a bound</text>
+      <text x="390" y="220" text-anchor="middle" font-size="12" fill="#5b6675">Goal: find β with A·x = 0 and lⱼ ≤ β(xⱼ) ≤ uⱼ ∀j — decide this with dual Simplex + Bland's rule.</text>
+    </svg>
+    <div class="cap">The rewrite Φ → Φ_A ∧ Φ′. One slack per non-variable term; two-sided constraints need a single slack (classic incremental Simplex needs two).</div>
+  </div>
+
+  <div class="split">
+    <div>
+      <div class="fig" style="padding:14px">
+        <svg viewBox="0 0 340 470" role="img" aria-label="Check flowchart">
+          <defs><marker id="a7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker></defs>
+          <g font-size="11.5">
+            <rect x="95" y="14" width="150" height="36" rx="9" fill="#0f172a"/>
+            <text x="170" y="36" text-anchor="middle" fill="#fff" class="mono-t">Check()</text>
+            <line x1="170" y1="50" x2="170" y2="74" stroke="#334155" stroke-width="1.4" marker-end="url(#a7)"/>
+            <path d="M170 76 L282 112 L170 148 L58 112 Z" fill="#eff4ff" stroke="#1d4ed8"/>
+            <text x="170" y="108" text-anchor="middle">violating basic xᵢ?</text>
+            <text x="170" y="124" text-anchor="middle" class="mono-t" font-size="10.5">β(xᵢ)&lt;lᵢ or β(xᵢ)&gt;uᵢ</text>
+            <line x1="58" y1="112" x2="20" y2="112" stroke="#334155" stroke-width="1.4" marker-end="url(#a7)"/>
+            <text x="26" y="102" font-size="10.5" fill="#059669" font-weight="700">none</text>
+            <rect x="10" y="94" width="0" height="0" fill="none"/>
+            <text x="14" y="132" font-size="11" fill="#059669" font-weight="700">SAT:</text>
+            <text x="14" y="146" font-size="10.5" fill="#059669">ok + checkpoint</text>
+            <line x1="170" y1="148" x2="170" y2="180" stroke="#334155" stroke-width="1.4" marker-end="url(#a7)"/>
+            <text x="180" y="170" font-size="10.5" fill="#b45309" font-weight="700">yes (pick smallest — Bland)</text>
+            <path d="M170 182 L282 220 L170 258 L58 220 Z" fill="#fffbeb" stroke="#d97706"/>
+            <text x="170" y="214" text-anchor="middle">compensating nonbasic xⱼ?</text>
+            <text x="170" y="232" text-anchor="middle" class="mono-t" font-size="10.5">(aᵢⱼ&gt;0 ∧ β(xⱼ)&lt;uⱼ) ∨ (aᵢⱼ&lt;0 ∧ β(xⱼ)&gt;lⱼ)</text>
+            <line x1="58" y1="220" x2="20" y2="220" stroke="#334155" stroke-width="1.4" marker-end="url(#a7)"/>
+            <text x="12" y="240" font-size="11" fill="#dc2626" font-weight="700">none:</text>
+            <text x="12" y="254" font-size="10.5" fill="#dc2626">UNSAT + minimal Γ</text>
+            <line x1="170" y1="258" x2="170" y2="292" stroke="#334155" stroke-width="1.4" marker-end="url(#a7)"/>
+            <rect x="80" y="294" width="180" height="40" rx="9" fill="#f1f5f9" stroke="#94a3b8"/>
+            <text x="170" y="312" text-anchor="middle" class="mono-t" font-size="11">pivotAndUpdate(xᵢ,xⱼ,bound)</text>
+            <text x="170" y="327" text-anchor="middle" class="mono-t" font-size="10">set xᵢ to its bound; xⱼ absorbs</text>
+            <path d="M 260 314 C 320 314 320 112 284 112" fill="none" stroke="#334155" stroke-width="1.4" marker-end="url(#a7)"/>
+            <text x="322" y="220" font-size="10.5" fill="#5b6675" transform="rotate(90 322 220)">loop</text>
+            <rect x="60" y="368" width="220" height="86" rx="10" fill="#ecfdf5" stroke="#059669"/>
+            <text x="170" y="390" text-anchor="middle" font-size="11.5" font-weight="700" fill="#065f46">conflict explanation (minimal, for free)</text>
+            <text x="170" y="410" text-anchor="middle" class="mono-t" font-size="10.5">Γ = {xⱼ≤uⱼ : j∈N⁺} ∪ {xⱼ≥lⱼ : j∈N⁻} ∪ {xᵢ≥lᵢ}</text>
+            <text x="170" y="430" text-anchor="middle" font-size="10.5" fill="#047857">all blockers at their bounds — nothing can move</text>
+          </g>
+        </svg>
+        <div class="cap">Check(): dual Simplex, Bland's rule (always pick the <em>smallest-index</em> candidate — termination; the total order is your tuning knob).</div>
+      </div>
+    </div>
+    <div>
+      <pre><code>update(xi, v):                 # move nonbasic; basics follow
+  for xj ∈ B: β(xj) += aji·(v − β(xi))
+  β(xi) := v
+
+pivotAndUpdate(xi, xj, v):
+  θ := (v − β(xi)) / aij
+  β(xi) := v ;  β(xj) += θ
+  for xk ∈ B \ {xi}: β(xk) += akj·θ
+  pivot(xi, xj)
+
+AssertUpper(xi ≤ ci):
+  if ci ≥ ui: ok               # implied — free propagation!
+  if ci &lt; li: unsat({xi≥li, xi≤ci})
+  push ui ; ui := ci
+  if xi nonbasic ∧ β(xi) &gt; ci: update(xi, ci)
+
+Backtrack:  pop bounds.  # ONE stored β:
+# the last successful Check's β is a
+# model for ALL earlier checkpoints.</code></pre>
+      <div class="callout law" style="font-size:14px"><span class="cl">Cheap propagation forms (§4.5)</span>
+        <strong>Unate:</strong> asserted <code>xᵢ ≥ cᵢ</code> implies unassigned <code>xᵢ ≥ c′</code> (c′ &lt; cᵢ)
+        and <code>¬(xᵢ ≤ u)</code> for u &lt; cᵢ. &nbsp;<strong>Bound refinement:</strong> from any row
+        <code>xᵢ = Σ aᵢⱼxⱼ</code> derive implied bounds on xᵢ — no pivoting. This heuristic propagation
+        <em>beats</em> full propagation empirically.</div>
+    </div>
+  </div>
+
+  <div class="grid3">
+    <div class="card">
+      <h3 style="margin-top:0;font-size:14.5px">Strict inequalities</h3>
+      <p style="font-size:13.5px;margin-bottom:0">Work in <strong>ℚ_δ</strong>: numbers are pairs (c, k)
+      meaning c + k·δ, lexicographic order. <code>x &gt; l</code> becomes <code>x ≥ l + δ</code>. Matrix A stays
+      rational; any ℚ_δ model converts to a rational one.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;font-size:14.5px">Disequalities</h3>
+      <p style="font-size:13.5px;margin-bottom:0">Zero-detection ate up to <strong>30%</strong> of Simplics'
+      runtime. Rewrite <code>t ≠ 0</code> as <code>(t &lt; 0) ∨ (t &gt; 0)</code> — Simplics then solved 6
+      benchmarks it otherwise couldn't.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;font-size:14.5px">Integers</h3>
+      <p style="font-size:13.5px;margin-bottom:0">Branch-and-cut: branch-and-bound (works in ℚ_δ) +
+      <strong>mixed-integer Gomory cuts</strong> — "dramatically accelerate convergence". Cuts are not optional.</p>
+    </div>
+  </div>
+
+  <div class="callout measure"><span class="cl">Results [SMPX06 §7]</span>
+    All SMT-COMP'05 arithmetic divisions (1 h timeout): new solver <strong>1281 solved / 62 failed</strong> vs
+    Yices 1114/229, MathSAT 1109/234 — faster even on difference logic than the specialized graph tools.
+    Attributed to: cheap backtracking, presimplification (Gaussian-eliminate variables not in Φ′), bound-refinement propagation.</div>
+</section>
+
+<!-- ============ 6. COMBINATION ============ -->
+<section id="s6">
+  <p class="kicker">Section 6</p>
+  <h2>Theory combination</h2>
+  <p class="lede">T = T₁ ∪ T₂ (signature-disjoint, stably-infinite). Purify into T₁- and T₂-pure parts;
+     shared terms generate <strong>interface equalities eᵢⱼ</strong>. The modern move: let the SAT engine
+     decide the eᵢⱼ's.</p>
+  <div class="paper-tags"><span class="ptag hb">HB21 §33.5–33.6</span><span class="ptag z3">Z308 §3</span></div>
+
+  <div class="fig">
+    <svg viewBox="0 0 780 300" role="img" aria-label="Nelson-Oppen vs Delayed Theory Combination">
+      <defs><marker id="a8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker></defs>
+      <!-- Nelson-Oppen -->
+      <text x="195" y="24" text-anchor="middle" font-size="13.5" font-weight="700">Nelson–Oppen</text>
+      <rect x="95" y="40" width="200" height="46" rx="10" fill="#eff4ff" stroke="#1d4ed8"/>
+      <text x="195" y="68" text-anchor="middle" font-size="12.5" font-weight="600">DPLL engine</text>
+      <rect x="40" y="170" width="140" height="50" rx="10" fill="#ecfdf5" stroke="#059669"/>
+      <text x="110" y="192" text-anchor="middle" font-size="12.5" font-weight="600">T₁-solver</text>
+      <text x="110" y="209" text-anchor="middle" font-size="10.5" fill="#5b6675">must deduce eᵢⱼ</text>
+      <rect x="210" y="170" width="140" height="50" rx="10" fill="#ecfdf5" stroke="#059669"/>
+      <text x="280" y="192" text-anchor="middle" font-size="12.5" font-weight="600">T₂-solver</text>
+      <text x="280" y="209" text-anchor="middle" font-size="10.5" fill="#5b6675">must deduce eᵢⱼ</text>
+      <line x1="150" y1="172" x2="225" y2="88" stroke="#334155" stroke-width="1.4" marker-end="url(#a8)"/>
+      <line x1="240" y1="88" x2="262" y2="168" stroke="#334155" stroke-width="1.4" marker-end="url(#a8)"/>
+      <line x1="182" y1="192" x2="208" y2="192" stroke="#dc2626" stroke-width="1.8" marker-end="url(#a8)"/>
+      <text x="195" y="248" text-anchor="middle" font-size="11" fill="#5b6675">solvers exchange entailed</text>
+      <text x="195" y="263" text-anchor="middle" font-size="11" fill="#5b6675">interface equalities directly</text>
+      <!-- DTC -->
+      <text x="585" y="24" text-anchor="middle" font-size="13.5" font-weight="700">Delayed Theory Combination (DTC)</text>
+      <rect x="480" y="40" width="210" height="56" rx="10" fill="#eff4ff" stroke="#1d4ed8" stroke-width="1.5"/>
+      <text x="585" y="62" text-anchor="middle" font-size="12.5" font-weight="600">DPLL engine — decides eᵢⱼ too!</text>
+      <text x="585" y="82" text-anchor="middle" font-size="10.5" fill="#5b6675">interface equalities = ordinary case splits</text>
+      <rect x="420" y="170" width="140" height="50" rx="10" fill="#ecfdf5" stroke="#059669"/>
+      <text x="490" y="192" text-anchor="middle" font-size="12.5" font-weight="600">T₁-solver</text>
+      <text x="490" y="209" text-anchor="middle" font-size="10.5" fill="#5b6675">pure literals + eᵢⱼ only</text>
+      <rect x="615" y="170" width="140" height="50" rx="10" fill="#ecfdf5" stroke="#059669"/>
+      <text x="685" y="192" text-anchor="middle" font-size="12.5" font-weight="600">T₂-solver</text>
+      <text x="685" y="209" text-anchor="middle" font-size="10.5" fill="#5b6675">pure literals + eᵢⱼ only</text>
+      <line x1="520" y1="98" x2="490" y2="168" stroke="#334155" stroke-width="1.4" marker-end="url(#a8)"/>
+      <line x1="650" y1="98" x2="685" y2="168" stroke="#334155" stroke-width="1.4" marker-end="url(#a8)"/>
+      <line x1="562" y1="192" x2="613" y2="192" stroke="#cbd5e1" stroke-width="1.6" stroke-dasharray="4 4"/>
+      <text x="587" y="184" text-anchor="middle" font-size="10" fill="#94a3b8">no contact</text>
+      <text x="585" y="248" text-anchor="middle" font-size="11" fill="#5b6675">deduction effort traded for Boolean search —</text>
+      <text x="585" y="263" text-anchor="middle" font-size="11" fill="#5b6675">one branch per deduction saved; Yices: eᵢⱼ on demand; Z3: model-driven</text>
+      <text x="390" y="292" text-anchor="middle" font-size="11.5" fill="#94a3b8">Splitting-on-demand pushes this further: the solver may demand case splits on fresh literals (Extended T-Learn)</text>
+    </svg>
+    <div class="cap">Combination strategies: classical exchange vs delegating interface equalities to the SAT engine.</div>
+  </div>
+
+  <table>
+    <tr><th style="width:210px">Method</th><th>Idea</th><th style="width:190px">Requirement / cost</th></tr>
+    <tr><td><strong>Nelson–Oppen</strong></td><td>Solvers exchange entailed interface equalities eᵢⱼ (deterministic if both convex; else case-split disjunctions).</td><td>eᵢⱼ-deduction capability in each solver.</td></tr>
+    <tr><td><strong>DTC</strong></td><td>Engine decides eᵢⱼ's as regular atoms; each solver sees only pure literals + eᵢⱼ's; learns deduction clauses when solvers do deduce.</td><td>None on solvers. Extra Boolean search, bounded by conflict-set quality.</td></tr>
+    <tr><td><strong>Splitting on demand</strong></td><td>Solver demands case splits on (possibly fresh) literals via <strong>Extended T-Learn</strong>; all case splitting centralized in the engine.</td><td>Suitable literal-generating function L (finite, negation-closed, monotone, idempotent) — a termination proof per theory.</td></tr>
+    <tr><td><strong>Layered solvers</strong></td><td>Stratify T into layers L₀ ⊂ … ⊂ Lₙ of rising power/expense; refute at the cheapest layer first; pass inferred (dis)equalities down.</td><td>Layer design per theory; most work stays cheap.</td></tr>
+    <tr><td><strong>Ackermann expansion</strong></td><td>Eagerly eliminate functions via congruence axioms f(x⃗)=f(y⃗) → x⃗=y⃗.</td><td>Axiom blow-up.</td></tr>
+    <tr><td><strong>Model-based (Z3)</strong></td><td>Incrementally reconcile each theory's model instead of exchanging all implied equalities.</td><td>Solvers maintain models continuously.</td></tr>
+  </table>
+  <p style="font-size:14.5px;color:var(--muted)">Evidence for layering: "very often, unsatisfiability can be
+  established in less expressive, but much easier, sub-theories" [JACM06 §6.1].</p>
+</section>
+
+<!-- ============ 7. PREPROCESSING ============ -->
+<section id="s7">
+  <p class="kicker">Section 7</p>
+  <h2>Preprocessing &amp; simplification — cheap, do it first</h2>
+  <p class="lede">All of these are inexpensive, run once, and compound with everything downstream.</p>
+  <div class="paper-tags"><span class="ptag hb">HB21 §33.4.3.1–2, §33.4.3.6–7</span><span class="ptag z3">Z308 §3</span></div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3 style="margin-top:0;font-size:15.5px">Atom normalization</h3>
+      <p style="font-size:14px">Rewrite so T-equivalent literals become syntactically identical: drop dual
+      operators (<code>x &lt; y</code> → <code>¬(x ≥ y)</code>), flatten associativity, sort operands,
+      T-specific rules (<code>x ≤ 3</code> ≡ <code>x &lt; 4</code> on ℤ). Prevents trivially-unsatisfiable
+      assignments from ever being generated.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;font-size:15.5px">Static learning</h3>
+      <p style="font-size:14px">Detect a-priori small T-inconsistent atom sets — incompatible values
+      {x=0, x=1}, congruence triples, transitivity triples {(x−y≤2),(y−z≤4),¬(x−z≤7)} — and add their negated
+      clauses <em>before</em> search. Uses only existing atoms (no search-space growth). "Significant speed-ups."</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;font-size:15.5px">Contextual simplification (Z3)</h3>
+      <p style="font-size:14px"><code>x = 4 ∧ q(x)</code> → <code>x = 4 ∧ q(4)</code>; trivially-true conjuncts
+      compiled out but kept aside for model construction. Pipeline: simplifier → compiler → clauses + E-graph nodes.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;font-size:15.5px">Pure-literal filtering</h3>
+      <p style="font-size:14px">Before a theory check, drop literals whose atom occurs in the input with only
+      the opposite polarity. Can turn a would-be UNSAT into SAT (early stop), speeds checks, shrinks conflict
+      sets — and avoids splitting positive-only disequalities entirely.</p>
+    </div>
+    <div class="card" style="grid-column:1/-1">
+      <h3 style="margin-top:0;font-size:15.5px">Partial-assignment termination</h3>
+      <p style="font-size:14px;margin-bottom:0">Don't force total assignments. Monitor satisfaction of the
+      <em>original</em> clauses and stop at a T-consistent <strong>partial</strong> model. In pure SAT this
+      saves nothing; in SMT it saves whole subtrees of theory calls (many total extensions of a T-consistent
+      partial model are T-inconsistent).</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 8. CHECKLIST ============ -->
+<section id="s8">
+  <p class="kicker">Section 8</p>
+  <h2>The CDCL engine core — build checklist</h2>
+  <p class="lede">What every engine in the papers has. Finish this before touching any theory.</p>
+  <div class="paper-tags"><span class="ptag jacm">JACM06 §4.2, §6</span><span class="ptag z3">Z308 §3</span><span class="ptag hb">HB21 §33.5.2</span></div>
+  <div class="card">
+    <ul class="check" style="margin-bottom:0">
+      <li>Two-watched-literal unit propagation</li>
+      <li>1UIP conflict analysis + non-chronological backjumping</li>
+      <li>Learned-clause DB with activity-based deletion (T-Forget), run at restarts</li>
+      <li>VSIDS-style variable activity + decay</li>
+      <li>Phase saving / caching</li>
+      <li>Restarts with increasing periodicity</li>
+      <li>Trail + decision-level stack + antecedent per propagated literal (analysis needs it)</li>
+      <li>Support for a <strong>dynamically expanding literal set</strong> (needed by splitting-on-demand &amp; quantifiers)</li>
+      <li>Clause GC that never deletes conflict-participating clauses (Z3's rule)</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ 9. QUANTIFIERS ============ -->
+<section id="s9">
+  <p class="kicker">Section 9</p>
+  <h2>Quantifiers — heuristic instantiation</h2>
+  <p class="lede">Extended framework allows quantified literals; two rules cover everything. The whole game
+     is <em>which ground terms</em> to instantiate with.</p>
+  <div class="paper-tags"><span class="ptag hb">HB21 §33.7.2</span><span class="ptag z3">Z308 §3</span></div>
+  <div class="rules-grid">
+    <div class="rulebox"><span class="rname">∃-Inst (skolemize — once)</span>
+      M || F ⟹ M || F, ¬∃x.φ ∨ φ[x/a]<br><span class="cond">if ∃x.φ ∈ M; a fresh constants</span></div>
+    <div class="rulebox"><span class="rname">∀-Inst (repeat!)</span>
+      M || F ⟹ M || F, ¬∀x.φ ∨ φ[x/s]<br><span class="cond">if ∀x.φ ∈ M; s ground terms</span></div>
+  </div>
+  <ul>
+    <li><strong>Triggers:</strong> pick a term t ⊆ ∀x.φ containing x; find ground g in M with subterm s such
+        that t[x/s] =<sub>T</sub> g → instantiate x by s. Implemented as <strong>E-matching</strong> over the E-graph.</li>
+    <li>Incomplete but effective; fairness = limit instantiation rounds.</li>
+    <li>Z3: incremental, efficient match computation on E-graphs; <strong>relevancy propagation</strong>
+        (don't-care atoms skipped for expensive theories); GC of useless instantiated clauses while
+        <strong>never deleting conflict clauses or their literals</strong>.</li>
+  </ul>
+</section>
+
+<!-- ============ 10. TRAPS ============ -->
+<section id="s10">
+  <p class="kicker">Section 10</p>
+  <h2>Correctness traps — where hand-built CDCL(T) breaks</h2>
+  <p class="lede">Ten failure modes, each with its one-line fix. Revisit before trusting any result.</p>
+  <div class="grid2">
+    <div class="callout trap" style="margin:0"><span class="cl">1 · Too-new explanations</span>
+      Cyclic implication graph → infinite resolution. <strong>Fix:</strong> explanations may only use literals
+      older than the propagated one.</div>
+    <div class="callout trap" style="margin:0"><span class="cl">2 · Restart periodicity</span>
+      Non-increasing restart schedules break the completeness proof.</div>
+    <div class="callout trap" style="margin:0"><span class="cl">3 · Forgetting input clauses</span>
+      T-Forget may only remove <em>learned</em> clauses.</div>
+    <div class="callout trap" style="margin:0"><span class="cl">4 · Whole-model theory lemmas</span>
+      Enormous clauses; useless and slow. Always emit the small inconsistent subset.</div>
+    <div class="callout trap" style="margin:0"><span class="cl">5 · Assert made complete</span>
+      Expensive checks inside Assert destroy the batch optimization.</div>
+    <div class="callout trap" style="margin:0"><span class="cl">6 · Eager explanations</span>
+      250:1 wasted work. Compute on demand.</div>
+    <div class="callout trap" style="margin:0"><span class="cl">7 · Splitting-on-demand without L</span>
+      No literal-generating function → non-termination. Prove boundedness per theory.</div>
+    <div class="callout trap" style="margin:0"><span class="cl">8 · Non-incremental theory solver</span>
+      Re-processing everything per literal defeats the whole architecture.</div>
+    <div class="callout trap" style="margin:0"><span class="cl">9 · Missing timestamp check</span>
+      Difference-logic explanations without insertion-number cutoffs let too-new explanations slip in.</div>
+    <div class="callout trap" style="margin:0"><span class="cl">10 · Storing multiple β in Simplex</span>
+      Unnecessary — only the last successful Check's β is a model for all checkpoints.</div>
+  </div>
+</section>
+
+<!-- ============ 11. PERFORMANCE ============ -->
+<section id="s11">
+  <p class="kicker">Section 11</p>
+  <h2>Performance laws — the extracted wisdom</h2>
+  <p class="lede">Measurements first, then the laws they imply.</p>
+  <div class="stat-grid">
+    <div class="stat"><div class="v">250 : 1</div><div class="k">propagations vs explanation-needing resolutions — eager explanations waste ~99.6% of work</div></div>
+    <div class="stat"><div class="v">30%</div><div class="k">of Simplics' runtime spent in zero-detection — deleted, replaced by a case split</div></div>
+    <div class="stat"><div class="v">100–1000×</div><div class="k">lazy CDCL(T) advantage over eager translation (UCLID)</div></div>
+    <div class="stat"><div class="v">4 / 4</div><div class="k">SMT-COMP'05 divisions won by one modular engine (EUF, IDL, RDL, UFIDL)</div></div>
+    <div class="stat"><div class="v">1281 / 62</div><div class="k">fixed-tableau Simplex solved/failed vs Yices 1114/229 — fastest even on difference logic</div></div>
+  </div>
+
+  <div class="grid2">
+    <div class="callout law" style="margin:0"><span class="cl">Law 1 · Laziness wins</span>
+      Compute explanations, checks, and propagations only as eagerly as the workload rewards.</div>
+    <div class="callout law" style="margin:0"><span class="cl">Law 2 · Push splits into the engine</span>
+      DTC, splitting-on-demand, disequality splitting — dumber solvers, more Boolean search, faster overall.</div>
+    <div class="callout law" style="margin:0"><span class="cl">Law 3 · Small clauses win</span>
+      Minimal explanations and minimal conflict subsets are where the pruning value lives.</div>
+    <div class="callout law" style="margin:0"><span class="cl">Law 4 · Backtracking is a constraint</span>
+      Choose data structures (fixed tableau, trail stacks, bound stacks) so undo is O(popped).</div>
+    <div class="callout law" style="margin:0"><span class="cl">Law 5 · Preprocess</span>
+      Normalization, static learning, Gaussian pre-elimination, pure-literal filtering — cheap, compounding.</div>
+    <div class="callout law" style="margin:0"><span class="cl">Law 6 · Keep the dial</span>
+      Propagation aggressiveness, solver eagerness, forget policies — adaptive, driven by measured statistics.</div>
+    <div class="callout law" style="margin:0"><span class="cl">Law 7 · Never GC conflict history</span>
+      Keep clauses (and their literals) that once caused conflicts, even across instantiation rounds.</div>
+    <div class="callout law" style="margin:0"><span class="cl">Law 8 · One engine, many solvers</span>
+      Modularity is the performance story, not a hygiene story.</div>
+  </div>
+
+  <div class="callout assume"><span class="cl">Assumptions to keep in view</span>
+    Benchmark conclusions are timeout- and division-relative · Bland's rule buys termination, not speed (the
+    variable order is the knob) · "minimal" explanations matter most as <em>small and non-redundant</em> ·
+    splitting-on-demand needs per-theory termination arguments · restarts need increasing periodicity in SMT.</div>
+
+  <div class="fig">
+    <svg viewBox="0 0 780 330" role="img" aria-label="Optimization tier pyramid">
+      <g font-size="12.5">
+        <polygon points="330,290 450,290 415,240 365,240" fill="#1d4ed8"/>
+        <text x="390" y="271" text-anchor="middle" fill="#fff" font-weight="700">T5</text>
+        <polygon points="345,232 435,232 400,182 380,182" fill="#2563eb" opacity=".9"/>
+        <text x="390" y="213" text-anchor="middle" fill="#fff" font-weight="700">T4</text>
+        <polygon points="360,174 420,174 388,124 392,124" fill="#3b82f6" opacity=".85"/>
+        <text x="390" y="155" text-anchor="middle" fill="#fff" font-weight="700">T3</text>
+        <polygon points="330,116 450,116 415,66 365,66" fill="#60a5fa" opacity=".9"/>
+        <text x="390" y="97" text-anchor="middle" fill="#fff" font-weight="700">T2</text>
+        <polygon points="240,58 540,58 500,8 280,8" fill="#93c5fd" opacity=".95"/>
+        <text x="390" y="39" text-anchor="middle" fill="#0f172a" font-weight="700">T1</text>
+      </g>
+      <g font-size="12" fill="#334155">
+        <text x="560" y="271"><tspan font-weight="700">T5 · Combination &amp; quantifiers</tspan> — DTC, SoD, layers, E-matching</text>
+        <text x="560" y="233"><tspan font-weight="700">T4 · Arithmetic power</tspan> — fixed-tableau Simplex, cuts</text>
+        <text x="560" y="195"><tspan font-weight="700">T3 · Theory propagation</tspan> — eager ↔ lazy dial, explanations</text>
+        <text x="560" y="155" display="none"></text>
+        <text x="560" y="157"><tspan font-weight="700">T2 · Solver API contract</tspan> — Assert/Check/Backtrack/Propagate</text>
+        <text x="560" y="119" display="none"></text>
+        <text x="480" y="97" display="none"></text>
+        <text x="560" y="97"><tspan font-weight="700">T1 · SAT core</tspan> — 1UIP, VSIDS, watches, restarts</text>
+        <text x="390" y="318" text-anchor="middle" fill="#5b6675">The SAT core multiplies everything above it — build bottom-up.</text>
+      </g>
+    </svg>
+    <div class="cap">The optimization hierarchy: each tier multiplies the leverage of the tier built on it.</div>
+  </div>
+</section>
+
+<!-- ============ 12. EVALUATION ============ -->
+<section id="s12">
+  <p class="kicker">Section 12</p>
+  <h2>Evaluation methodology — copy the papers' discipline</h2>
+  <div class="paper-tags"><span class="ptag jacm">JACM06 §5–6</span><span class="ptag smpx">SMPX06 §7</span></div>
+  <table>
+    <tr><th style="width:170px">Dimension</th><th>Protocol</th></tr>
+    <tr><td>Suite</td><td>SMT-LIB, stratified by division (EUF, IDL, RDL, UFIDL, LRA, LIA). ~50 instances/division for competition-style runs; full divisions for research.</td></tr>
+    <tr><td>Machine</td><td>Identical hardware, fixed CPU/cache spec, memory cap (512 MB–1 GB in the papers' era).</td></tr>
+    <tr><td>Timeouts</td><td>600 s (competition) · 3600 s (research comparisons).</td></tr>
+    <tr><td>Metrics</td><td># solved (sat and unsat separately) · <strong>total time</strong> (timeouts counted) · <strong>time solved</strong> (solved only) — report both, they can disagree.</td></tr>
+    <tr><td>Diagnostics</td><td>Decisions, conflicts, propagations, theory calls, T-propagations, explanations computed — the counters that <em>explain</em> the metric.</td></tr>
+    <tr><td>Presentation</td><td>Log-scale scatter plots (your solver on y-axis); per-family scaling series (e.g. fisher6-mutex) for asymptotics.</td></tr>
+  </table>
+</section>
+
+<!-- ============ 13. SECTION MAP ============ -->
+<section id="s13">
+  <p class="kicker">Section 13</p>
+  <h2>Where to go deeper — the paper section map</h2>
+  <table>
+    <tr><th style="width:110px">Paper</th><th>Read for</th></tr>
+    <tr><td><span class="ptag jacm">JACM06</span></td>
+        <td>§2 abstract DPLL + conflict graphs · §3 abstract DPLL mod theories + correctness · §4 the DPLL(T) architecture + difference-logic solver · <strong>§5 propagation strategies &amp; conflict analysis (the heart)</strong> · §6 experiments</td></tr>
+    <tr><td><span class="ptag hb">HB21</span></td>
+        <td>§33.2 logic/theories · §33.3 eager encodings · §33.4 integration schema + all enhancements (33.4.3) + abstract framework · §33.5 solver architectures (Shostak, splitting-on-demand, layered, rewriting) · §33.6 combination · §33.7 quantifiers, models, proofs, interpolants</td></tr>
+    <tr><td><span class="ptag smpx">SMPX06</span></td>
+        <td>§2 API + why classic incremental Simplex is slow · §3 rewrite to Φ_A ∧ Φ′ · §4 the solver · §5 stricts in ℚ_δ · §6 integers · §7 results</td></tr>
+    <tr><td><span class="ptag z3">Z308</span></td>
+        <td>All 4 pages: architecture, simplifier/compiler/E-graph hub, theory combination, clause deletion, relevancy, E-matching, model generation</td></tr>
+  </table>
+  <p style="font-size:14.5px;color:var(--muted)"><strong>Natural next readings</strong> (named in the papers):
+  Nieuwenhuis–Oliveras congruence closure · Dutertre–de Moura tech report "Integrating Simplex with DPLL(T)"
+  (SRI CSL-06-01) for full implementation detail · Bjørner–de Moura "Efficient E-matching for SMT solvers" ·
+  de Moura–Bjørner "Model-based Theory Combination".</p>
+</section>
+
+<!-- ============ 14. BUILD ORDER ============ -->
+<section id="s14">
+  <p class="kicker">Section 14</p>
+  <h2>Suggested build order</h2>
+  <ol class="timeline">
+    <li><div class="tl-t">1 · CDCL core</div><div class="tl-d">The §8 checklist, solid on pure SAT benchmarks. This multiplies everything after it.</div></li>
+    <li><div class="tl-t">2 · Solver_T contract + difference-logic graph solver</div><div class="tl-d">Negative-cycle solver behind Assert/Check/Backtrack/Propagate. Target: IDL/RDL.</div></li>
+    <li><div class="tl-t">3 · Lazy explanations + timestamps</div><div class="tl-d">On-demand explanations with insertion-number cutoffs — correctness under propagation.</div></li>
+    <li><div class="tl-t">4 · Theory propagation</div><div class="tl-d">Exhaustive for difference logic; measure the adaptive dial.</div></li>
+    <li><div class="tl-t">5 · Congruence closure / E-graph</div><div class="tl-d">EUF with the non-exhaustive strategy (positive equalities only).</div></li>
+    <li><div class="tl-t">6 · Fixed-tableau Simplex</div><div class="tl-d">Φ_A ∧ Φ′ rewrite, bounds-only asserts, Bland's rule. Target: LRA, then LIA with Gomory cuts.</div></li>
+    <li><div class="tl-t">7 · Combination</div><div class="tl-d">DTC first (interface equalities as SAT decisions), layered solvers later. Target: UFIDL, UFLRA.</div></li>
+    <li><div class="tl-t">8 · Preprocessing pass</div><div class="tl-d">Normalization, static learning, pure-literal filtering — revisit after theories exist (normalization depends on them).</div></li>
+    <li><div class="tl-t">9 · Quantifiers + E-matching</div><div class="tl-d">Only after everything else is stable.</div></li>
+  </ol>
+  <div class="warn-strip">Ready to turn this into measured iterations? The experiment program — metric,
+     frozen suite, 16-step hypothesis ladder, safety rails — lives in
+     <a href="cdclt-playbook.html" style="color:#fde68a">the Playbook</a>.</div>
+</section>
+
+</main>
+</div>
+
+<footer>
+  Compiled from the four source papers in <code>papers/</code> · companion files:
+  <a href="index.html">index</a> · <a href="cdclt-playbook.html">playbook</a> ·
+  markdown originals in <code>docs/</code>
+</footer>
+
+<script>
+  // scrollspy
+  const links=[...document.querySelectorAll('.sidebar a')];
+  const secs=links.map(a=>document.querySelector(a.getAttribute('href'))).filter(Boolean);
+  const spy=new IntersectionObserver(es=>{
+    es.forEach(e=>{ if(e.isIntersecting){
+      links.forEach(l=>l.classList.toggle('active', l.getAttribute('href')==='#'+e.target.id));
+    }});
+  },{rootMargin:'-20% 0px -70% 0px'});
+  secs.forEach(s=>spy.observe(s));
+</script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CDCL(T) Docs — Build a State-of-the-Art SMT Solver</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
+       background:linear-gradient(160deg,#0f172a 0%,#1e3a8a 55%,#0f766e 120%);
+       min-height:100vh;color:#fff;display:flex;align-items:center;justify-content:center;padding:40px 20px}
+  .wrap{max-width:860px;width:100%}
+  h1{font-size:clamp(28px,5vw,44px);letter-spacing:-.6px;line-height:1.15;margin-bottom:14px}
+  .sub{color:#c7d4ee;font-size:17px;max-width:720px;margin-bottom:36px;line-height:1.6}
+  .cards{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:720px){.cards{grid-template-columns:1fr}}
+  a.tile{display:block;background:rgba(255,255,255,.97);color:#17202b;border-radius:16px;padding:26px;
+         text-decoration:none;transition:transform .15s ease,box-shadow .15s ease;box-shadow:0 4px 18px rgba(2,8,20,.25)}
+  a.tile:hover{transform:translateY(-3px);box-shadow:0 10px 30px rgba(2,8,20,.35);text-decoration:none}
+  .tile .num{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px}
+  .tile h2{font-size:21px;margin-bottom:8px;letter-spacing:-.3px}
+  .tile p{font-size:14.5px;color:#5b6675;line-height:1.55}
+  .tile.blue .num{color:#1d4ed8}.tile.green .num{color:#059669}
+  .tile.amber .num{color:#d97706}.tile.violet .num{color:#7c3aed}
+  .tile.cyan .num{color:#0891b2}.tile.rose .num{color:#e11d48}
+  .sec{margin:30px 0 14px;color:#c7d4ee;font-size:12.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+  .meta{margin-top:34px;color:#9db2d6;font-size:13.5px;display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+  .meta code{background:rgba(255,255,255,.12);border:none;padding:2px 8px;border-radius:6px;color:#dbe6ff}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Build a state-of-the-art<br>CDCL(T) SMT solver.</h1>
+    <p class="sub">Everything from the four source papers — the transition system, the engine–solver contract,
+       three full theory-solver designs, combination methods, and the measured performance laws — plus the
+       experiment program that turns that knowledge into measured iterations.</p>
+    <div class="sec">Core references</div>
+    <div class="cards">
+      <a class="tile blue" href="cdclt-master-guide.html">
+        <div class="num">Reference · 14 sections</div>
+        <h2>The Master Guide</h2>
+        <p>Formal rules with diagrams, the Solver_T API, difference-logic &amp; Simplex designs, conflict
+           analysis traps, theory combination, and the 9-step build order.</p>
+      </a>
+      <a class="tile green" href="cdclt-playbook.html">
+        <div class="num">Experiment program · 16 iterations</div>
+        <h2>The Optimization Playbook</h2>
+        <p>One metric, one frozen suite, a one-variable-per-iteration hypothesis ladder with safety rails
+           and the ready-to-paste launch prompt.</p>
+      </a>
+    </div>
+    <div class="sec">Interactive walkthroughs</div>
+    <div class="cards">
+      <a class="tile amber" href="dpllt_trace_animation.html">
+        <div class="num">Animation · End-to-end trace</div>
+        <h2>DPLL(T) Full Trace</h2>
+        <p>One tiny formula traced from clauses to atoms to theory calls to a final model — every
+           decision, propagation, and conflict on the way.</p>
+      </a>
+      <a class="tile violet" href="tsolver_internals.html">
+        <div class="num">Deep dive · Call by call</div>
+        <h2>Inside the T-Solver</h2>
+        <p>Opening the black box: exactly what happens when p ∧ q ∧ r arrives — the branch from the
+           full trace, examined one Solver_T call at a time.</p>
+      </a>
+      <a class="tile cyan" href="simplex_animation.html">
+        <div class="num">Animation · Figure 5 example</div>
+        <h2>Simplex, Step by Step</h2>
+        <p>The paper's Simplex-in-DPLL(T) example traced one micro-step at a time: pivots, bounds
+           updates, and theory-propagated assignments.</p>
+      </a>
+      <a class="tile rose" href="simplex_matrix_demo.html">
+        <div class="num">Demo · Common pitfall</div>
+        <h2>Why Matrix Inversion Fails</h2>
+        <p>Side-by-side on a concrete example: the naive “invert Ax = b, then check bounds” approach
+           versus the actual incremental Simplex tableau.</p>
+      </a>
+    </div>
+    <div class="meta">
+      <span>Sources:</span><code>papers/NieOT-JACM-06_DPLLT.pdf</code>
+      <code>papers/BSST21_SMT_HandbookChapter.pdf</code>
+      <code>papers/DutertreDeMoura-06_SimplexDPLLT.pdf</code>
+      <code>papers/DeMouraBjorner-08_Z3.pdf</code>
+    </div>
+  </div>
+</body>
+</html>
