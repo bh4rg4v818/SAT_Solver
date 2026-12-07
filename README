@@ -1,0 +1,62 @@
+# SMTSolver
+
+Building a **CDCL(T) SMT solver** from scratch — starting from a working CDCL SAT
+core and layering theory solvers on top, following the canonical DPLL(T) literature.
+
+The approach is *learn first, then build*: each component is studied from the
+original papers (and Z3's source) before it is implemented.
+
+## Current state
+
+| Piece | Status |
+|---|---|
+| `basic_solver.py` | Working CDCL SAT solver (Python) — unit propagation, 1-UIP conflict analysis, clause learning, trail + decision levels, non-chronological backtracking, pure-literal elimination at level 0. Interactive CLI. |
+| `classes.h` | C++ outline of the SMT solver structure (`Atom`, `T_Solver`, `CDCL`). |
+| `papers/` | The 4 canonical references (PDFs + extracted text). |
+| `learning_docs/` | Study guides, design docs, and interactive walkthroughs (open `index.html`). |
+
+
+## Repository layout
+
+```
+papers/          Source papers — read these first
+learning_docs/   Guides + interactive HTML walkthroughs (index.html links all 6)
+basic_solver.py  The CDCL SAT core (baseline for all experiments)
+classes.h        C++ skeleton for the SMT architecture
+.examples/z3     Z3 source tree (reference implementation)
+```
+
+## The paper curriculum
+
+| Paper | What it gives |
+|---|---|
+| `papers/NieOT-JACM-06_DPLLT.pdf` | Nieuwenhuis–Oliveras–Tinelli, *DPLL(T)* (JACM 2006). The canonical CDCL(T) paper: DPLL(X) transition rules, the Solver_T API contract, theory propagation, worked difference-logic solver. **Read first.** |
+| `papers/DutertreDeMoura-06_SimplexDPLLT.pdf` | Fixed-tableau Simplex for linear arithmetic: slack variables, Assert/Check/pivotAndUpdate, Bland's rule, Q-delta for strict inequalities. |
+| `papers/BSST21_SMT_HandbookChapter.pdf` | Handbook of Satisfiability ch. 33 — the full-scale survey: Nelson–Oppen, DTC, splitting-on-demand, E-matching, preprocessing. |
+| `papers/DeMouraBjorner-08_Z3.pdf` | Z3's architecture — the production reference point. |
+
+Suggested path: JACM-06 (DPLL(X) + toy theory) → Dutertre-06 (real Simplex
+arithmetic) → BSST21 (theory combination) → Z3-08 (architecture sanity check).
+
+## Learning docs
+
+Open `learning_docs/index.html` in a browser. All pages are self-contained
+(no external dependencies).
+
+**Core references**
+- The Master Guide — `cdclt-master-guide.html` / `CDCLT-MASTER-GUIDE.md`:
+  the complete build reference (transition rules, Solver_T designs for
+  difference logic / EUF / Simplex, combination, preprocessing, correctness traps).
+- The Optimization Playbook — `cdclt-playbook.html` / `CDCLT-OPTIMIZATION-PLAYBOOK.md`:
+  the experiment program (frozen metric, 16-step hypothesis ladder, safety rails).
+
+**Interactive walkthroughs**
+- DPLL(T) Full Trace — `dpllt_trace_animation.html`: a 12-step run where
+  Boolean reasoning alone cannot solve the formula; the theory conflict
+  synthesizes the clause (¬p ∨ ¬q ∨ ¬r).
+- Inside the T-Solver — `tsolver_internals.html`: what `assertLit`/`check`
+  actually do, call by call, and how Γ becomes a learned clause.
+- Simplex, Step by Step — `simplex_animation.html`: the paper's Figure 5
+  example as 15 micro-steps, verified against the paper's β values.
+- Why Matrix Inversion Fails — `simplex_matrix_demo.html`: why the tableau is
+  equalities *plus bounds*, solved incrementally — not one linear solve.
